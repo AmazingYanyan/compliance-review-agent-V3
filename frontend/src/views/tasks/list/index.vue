@@ -21,7 +21,10 @@
           <div class="task-list-results__title">
             <h2>任务列表</h2>
             <span class="task-list-count" role="status">{{ taskRows.length }} 项</span>
-            <span class="review-data-label">模拟数据</span>
+            <span v-if="loading" class="task-list-count">正在更新</span>
+            <span v-if="loadFailed" class="task-list-count" role="alert"
+              >营业执照任务加载失败，可刷新重试</span
+            >
           </div>
         </template>
       </ArtTableHeader>
@@ -37,15 +40,15 @@
             <div class="task-company__details">
               <RouterLink
                 class="task-company__name"
-                :to="{ name: 'TaskWorkbench', params: { taskId: row.id } }"
+                :to="{ name: row.routeName, params: { taskId: row.id } }"
               >
                 {{ row.companyName }}
               </RouterLink>
-              <span class="task-company__id">{{ row.id }}</span>
+              <span class="task-company__id"
+                >{{ row.isDemo ? '演示任务 · ' : '营业执照 · ' }}{{ row.id }}</span
+              >
               <div class="task-company__status">
-                <span class="review-status" :data-status="row.status">{{
-                  getStatusText(row)
-                }}</span>
+                <span class="review-status" :data-status="row.status">{{ row.statusLabel }}</span>
               </div>
             </div>
           </div>
@@ -53,12 +56,12 @@
 
         <!-- 客户类型 -->
         <template #customerType="{ row }">
-          {{ getCustomerTypeText(row) }}
+          {{ row.typeLabel }}
         </template>
 
         <!-- 任务状态 -->
         <template #status="{ row }">
-          <span class="review-status" :data-status="row.status">{{ getStatusText(row) }}</span>
+          <span class="review-status" :data-status="row.status">{{ row.statusLabel }}</span>
         </template>
 
         <!-- 操作 -->
@@ -86,16 +89,13 @@
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import { useUserStore } from '@/store/modules/user'
   import {
-    CUSTOMER_TYPE_TEXT,
-    TASK_STATUS_TEXT,
     formatTaskTime,
     getListQuery,
-    listTasks,
     setListQuery,
-    type ReviewTask,
     type TaskListQuery,
     type TaskStatus
   } from '@/mock/tasks'
+  import { useTaskDirectory, type TaskDirectoryItem } from '@/hooks/core/useTaskDirectory'
   import TaskSearch from './modules/task-search.vue'
 
   defineOptions({ name: 'TaskList' })
@@ -107,14 +107,8 @@
     completed: '查看'
   }
 
-  /** 客户类型文案（表格插槽的行数据为 any，统一在此收口类型） */
-  const getCustomerTypeText = (row: ReviewTask) => CUSTOMER_TYPE_TEXT[row.customerType]
-
-  /** 任务状态文案 */
-  const getStatusText = (row: ReviewTask) => TASK_STATUS_TEXT[row.status]
-
-  /** 列表主操作文案 */
-  const getActionText = (row: ReviewTask) => STATUS_ACTION_TEXT[row.status]
+  const getActionText = (row: TaskDirectoryItem) =>
+    row.isDemo ? STATUS_ACTION_TEXT[row.status] : row.status === 'in_review' ? '核对' : '查看'
 
   const router = useRouter()
 
@@ -122,11 +116,21 @@
   const searchForm = ref<TaskListQuery>({ companyName: '', status: 'all' })
 
   /** 当前列表数据 */
-  const taskRows = ref<ReviewTask[]>([])
+  const { tasks, loading, loadFailed, refresh } = useTaskDirectory()
+  const appliedQuery = ref<TaskListQuery>(getListQuery())
+  const taskRows = computed(() =>
+    tasks.value.filter(
+      (task) =>
+        task.companyName
+          .toLowerCase()
+          .includes(appliedQuery.value.companyName.trim().toLowerCase()) &&
+        (appliedQuery.value.status === 'all' || task.status === appliedQuery.value.status)
+    )
+  )
 
   /** 是否存在筛选条件 */
   const hasFilter = computed(
-    () => Boolean(searchForm.value.companyName.trim()) || searchForm.value.status !== 'all'
+    () => Boolean(appliedQuery.value.companyName.trim()) || appliedQuery.value.status !== 'all'
   )
 
   /** 空状态文案 */
@@ -141,7 +145,7 @@
     },
     {
       prop: 'customerType',
-      label: '客户类型',
+      label: '主体 / 客户类型',
       width: 110,
       useSlot: true
     },
@@ -155,7 +159,7 @@
       prop: 'createdAt',
       label: '创建时间',
       width: 170,
-      formatter: (row: ReviewTask) => formatTaskTime(row.createdAt)
+      formatter: (row: TaskDirectoryItem) => formatTaskTime(row.createdAt)
     },
     {
       prop: 'operation',
@@ -170,7 +174,7 @@
    * 刷新列表
    */
   const refreshData = () => {
-    taskRows.value = listTasks(searchForm.value)
+    void refresh()
   }
 
   /**
@@ -179,7 +183,7 @@
   const handleSearch = (params: TaskListQuery) => {
     searchForm.value = { ...params }
     setListQuery(searchForm.value)
-    refreshData()
+    appliedQuery.value = { ...searchForm.value }
   }
 
   /**
@@ -188,7 +192,7 @@
   const handleReset = () => {
     searchForm.value = { companyName: '', status: 'all' }
     setListQuery(searchForm.value)
-    refreshData()
+    appliedQuery.value = { ...searchForm.value }
   }
 
   const goCreateTask = () => {
@@ -198,8 +202,8 @@
   /**
    * 进入核对工作台
    */
-  const goWorkbench = (row: ReviewTask) => {
-    router.push({ name: 'TaskWorkbench', params: { taskId: row.id } })
+  const goWorkbench = (row: TaskDirectoryItem) => {
+    router.push({ name: row.routeName, params: { taskId: row.id } })
   }
 
   const userStore = useUserStore()
@@ -208,7 +212,7 @@
     () => {
       // 恢复上次离开列表时的搜索与筛选条件
       searchForm.value = getListQuery()
-      refreshData()
+      appliedQuery.value = { ...searchForm.value }
     },
     { immediate: true }
   )

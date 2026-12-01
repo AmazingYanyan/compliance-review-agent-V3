@@ -7,7 +7,7 @@
 
     <header class="task-create-heading">
       <h1>新建任务</h1>
-      <p>选择材料主体和业务类型，再添加这次审查的材料。</p>
+      <p>选择材料主体和业务类型，再上传一张营业执照。</p>
     </header>
 
     <ElForm
@@ -31,7 +31,8 @@
             <ElSelect
               v-model="form.subject"
               placeholder="请选择材料主体"
-              @change="confirmed = false"
+              :disabled="submitting"
+              @change="resetRequest"
             >
               <ElOption
                 v-for="option in subjectOptions"
@@ -45,7 +46,8 @@
             <ElSelect
               v-model="form.business"
               placeholder="请选择业务类型"
-              @change="confirmed = false"
+              :disabled="submitting"
+              @change="resetRequest"
             >
               <ElOption
                 v-for="option in businessOptions"
@@ -74,21 +76,22 @@
         >
           <ElIcon class="task-files-drop__icon" aria-hidden="true"><UploadFilled /></ElIcon>
           <p>拖拽文件到此处</p>
-          <p id="task-file-format">支持同时选择多份 PNG、PDF 文件</p>
+          <p id="task-file-format">单张 PNG · 最大 10 MB</p>
           <button
             ref="chooseButton"
             type="button"
             class="task-create-button task-create-button--secondary"
             aria-describedby="task-file-format"
             @click="fileInput?.click()"
+            :disabled="submitting"
           >
             选择文件
           </button>
           <input
             ref="fileInput"
             type="file"
-            accept=".png,.pdf,image/png,application/pdf"
-            multiple
+            accept=".png,image/png"
+            :disabled="submitting"
             hidden
             @change="selectFiles"
           />
@@ -101,7 +104,8 @@
             <button
               type="button"
               :aria-label="'移除 ' + item.file.name"
-              @click="removeFile(item.id)"
+              @click="removeFile"
+              :disabled="submitting"
             >
               移除
             </button>
@@ -110,15 +114,17 @@
       </section>
 
       <footer class="task-create-footer">
-        <p role="status">
-          {{
-            confirmed
-              ? `已校验 ${files.length} 份材料，文件保留在当前页面。`
-              : '文件暂存于当前页面。'
-          }}
-        </p>
-        <button type="submit" class="task-create-button task-create-button--primary">
-          开始 <ElIcon aria-hidden="true"><ArrowRight /></ElIcon>
+        <p v-if="submitError" class="task-create-error" role="alert">{{ submitError }}</p>
+        <p v-else role="status">{{
+          submitting ? '正在上传图片并创建任务…' : '创建后可在核对工作台查看识别进度。'
+        }}</p>
+        <button
+          type="submit"
+          class="task-create-button task-create-button--primary"
+          :disabled="submitting"
+        >
+          {{ submitting ? '正在创建…' : '开始识别' }}
+          <ElIcon aria-hidden="true"><ArrowRight /></ElIcon>
         </button>
       </footer>
     </ElForm>
@@ -135,6 +141,7 @@
     UploadFilled
   } from '@element-plus/icons-vue'
   import type { FormInstance, FormRules } from 'element-plus'
+  import { createLicense } from '@/api/license-tasks'
 
   defineOptions({ name: 'TaskCreate' })
 
@@ -146,30 +153,40 @@
     business: [{ required: true, message: '请选择业务类型', trigger: 'change' }]
   }
 
+  const router = useRouter()
   const formRef = ref<FormInstance>()
   const fileInput = ref<HTMLInputElement>()
   const chooseButton = ref<HTMLButtonElement>()
   const files = shallowRef<{ id: number; file: File }[]>([])
   const fileError = ref('')
   const dragging = ref(false)
-  const confirmed = ref(false)
-  let nextFileId = 0
+  const submitting = ref(false)
+  const submitError = ref('')
+  let requestId: string | undefined
+
+  function resetRequest() {
+    requestId = undefined
+    submitError.value = ''
+  }
 
   function addFiles(incoming: FileList) {
-    confirmed.value = false
-    const accepted: typeof files.value = []
-    const rejected: string[] = []
-    for (const file of Array.from(incoming)) {
-      if (file.size > 0 && /\.(png|pdf)$/i.test(file.name)) {
-        accepted.push({ id: nextFileId++, file })
-      } else {
-        rejected.push(file.name)
-      }
+    if (submitting.value) return
+    const file = incoming.item(0)
+    if (
+      incoming.length !== 1 ||
+      !file ||
+      file.size === 0 ||
+      file.size > 10 * 1024 * 1024 ||
+      !/\.png$/i.test(file.name)
+    ) {
+      fileError.value = files.value.length
+        ? '新文件不符合要求，仍保留原先选中的 PNG。'
+        : '请选择一张非空且不超过 10 MB 的 PNG 营业执照。'
+      return
     }
-    files.value = [...files.value, ...accepted]
-    fileError.value = rejected.length
-      ? `请选择非空的 PNG 或 PDF 文件。未添加 ${rejected.join('、')}。`
-      : ''
+    files.value = [{ id: 0, file }]
+    fileError.value = ''
+    resetRequest()
   }
 
   function selectFiles(event: Event) {
@@ -190,20 +207,33 @@
     if (event.dataTransfer?.files.length) addFiles(event.dataTransfer.files)
   }
 
-  function removeFile(id: number) {
-    files.value = files.value.filter((item) => item.id !== id)
+  function removeFile() {
+    files.value = []
     fileError.value = ''
-    confirmed.value = false
+    resetRequest()
   }
 
   async function submit() {
-    const valid = await formRef.value?.validate().catch(() => false)
-    if (!files.value.length) {
-      if (!fileError.value) fileError.value = '请至少选择一份审查材料。'
-      if (valid) chooseButton.value?.focus()
-      return
+    if (submitting.value) return
+    submitting.value = true
+    submitError.value = ''
+    try {
+      const valid = await formRef.value?.validate().catch(() => false)
+      const file = files.value[0]?.file
+      if (!file) {
+        fileError.value ||= '请添加一张营业执照图片。'
+        if (valid) chooseButton.value?.focus()
+        return
+      }
+      if (!valid) return
+      requestId ??= crypto.randomUUID()
+      const task = await createLicense(requestId, { ...form }, file)
+      await router.push({ name: 'LicenseWorkbench', params: { taskId: task.id } })
+    } catch (error) {
+      submitError.value = error instanceof Error ? error.message : '未能创建任务，请重试。'
+    } finally {
+      submitting.value = false
     }
-    if (valid) confirmed.value = true
   }
 </script>
 

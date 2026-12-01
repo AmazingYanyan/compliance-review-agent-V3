@@ -24,7 +24,10 @@
     <section class="review-overview" aria-labelledby="overview-title">
       <div class="review-section-heading">
         <h2 id="overview-title">{{ t('dashboard.overview') }}</h2>
-        <span class="review-data-label">{{ t('dashboard.sampleData') }}</span>
+        <span v-if="loadFailed" class="review-data-label" role="alert">业务任务加载失败</span>
+        <span v-else-if="!hasRealTasks" class="review-data-label">{{
+          t('dashboard.sampleData')
+        }}</span>
       </div>
       <dl class="review-metrics">
         <div v-for="metric in metrics" :key="metric.label" class="review-metric">
@@ -50,19 +53,17 @@
         <li v-for="task in recentTasks" :key="task.id">
           <RouterLink
             class="review-queue__row"
-            :to="{ name: 'TaskWorkbench', params: { taskId: task.id } }"
+            :to="{ name: task.routeName, params: { taskId: task.id } }"
           >
             <span class="review-queue__file"
               ><ElIcon aria-hidden="true"><OfficeBuilding /></ElIcon
             ></span>
             <span class="review-queue__name">
               <strong>{{ task.companyName }}</strong>
-              <small>{{ task.id }} · {{ t('dashboard.customerType.' + task.customerType) }}</small>
+              <small>{{ task.typeLabel }} · {{ task.isDemo ? '演示任务' : '营业执照' }}</small>
             </span>
             <time :datetime="task.createdAt">{{ formatTaskTime(task.createdAt) }}</time>
-            <span class="review-status" :data-status="task.status">{{
-              t('dashboard.status.' + task.status)
-            }}</span>
+            <span class="review-status" :data-status="task.status">{{ task.statusLabel }}</span>
             <ElIcon aria-hidden="true" class="review-queue__arrow"><ArrowRight /></ElIcon>
           </RouterLink>
         </li>
@@ -84,12 +85,15 @@
     Reading
   } from '@element-plus/icons-vue'
   import { useI18n } from 'vue-i18n'
-  import { formatTaskTime, listAllTasks } from '@/mock/tasks'
+  import { formatTaskTime } from '@/mock/tasks'
+  import { useTaskDirectory } from '@/hooks/core/useTaskDirectory'
 
   defineOptions({ name: 'DashboardWorkbench' })
 
   const { t } = useI18n()
-  const tasks = computed(listAllTasks)
+  const { tasks: directory, loadFailed } = useTaskDirectory()
+  const hasRealTasks = computed(() => directory.value.some((task) => !task.isDemo))
+  const tasks = computed(() => directory.value.filter((task) => task.isDemo !== hasRealTasks.value))
 
   const recentTasks = computed(() =>
     [...tasks.value].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 4)

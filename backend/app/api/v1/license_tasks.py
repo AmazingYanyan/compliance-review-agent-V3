@@ -1,0 +1,262 @@
+"""Endpoints for single-image business license tasks."""
+
+from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
+import struct
+from typing import Literal
+from uuid import UUID
+import zlib
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
+import psycopg
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_current_user
+from app.core.config import settings
+from app.core.responses import AppError, success
+from app.db.license_models import LicenseReviewEvent, LicenseTask
+from app.db.models import User
+from app.db.session import get_db
+from app.queue.app import recognize_business_license
+from app.services.license_ocr import FIELDS, normalize_value
+
+router = APIRouter(prefix="/license-tasks", tags=["营业执照核对"])
+MAX_UPLOAD = 10 * 1024 * 1024
+Subject = Literal["借款人", "担保人", "质押人"]
+Business = Literal["一般授信-简单", "一般授信-复杂", "一般授信-完整"]
+
+
+class ReviewDecision(BaseModel):
+    revision: int = Field(ge=0)
+    action: Literal["accept", "reject"]
+    value: str | None = Field(default=None, max_length=500)
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class ReviewCompletion(BaseModel):
+    revision: int = Field(ge=0)
+
+
+def is_single_png(data: bytes) -> bool:
+    if len(data) < 45 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[8:16] != b"\0\0\0\rIHDR":
+        return False
+    width, height = struct.unpack_from(">II", data, 16)
+    if not width or not height or width * height > 40_000_000:
+        return False
+    position = 8
+    saw_data = False
+    view = memoryview(data)
+    while position + 12 <= len(data):
+        size, chunk_type = struct.unpack_from(">I4s", data, position)
+        end = position + 8 + size
+        if end + 4 > len(data) or chunk_type == b"acTL":
+            return False
+        expected_crc, = struct.unpack_from(">I", data, end)
+        if zlib.crc32(view[position + 4:end]) != expected_crc:
+            return False
+        if chunk_type == b"IDAT":
+            saw_data = True
+        if chunk_type == b"IEND":
+            return saw_data and size == 0 and end + 4 == len(data)
+        position = end + 4
+    return False
+
+
+def summary(task: LicenseTask) -> dict:
+    company = task.decisions.get("companyName")
+    name = task.company_name or (
+        company["value"] if company else task.ocr_values.get("companyName")
+    )
+    return {
+        "id": str(task.id),
+        "companyName": name or "营业执照核对",
+        "subject": task.subject,
+        "business": task.business,
+        "status": task.status,
+        "createdAt": task.created_at.isoformat(),
+        "reviewedCount": len(task.decisions),
+    }
+
+
+def detail(task: LicenseTask) -> dict:
+    retry_at = None
+    if task.status == "processing" and task.started_at:
+        retry_at = task.started_at + timedelta(seconds=settings.paddle_ocr_timeout_seconds + 60)
+    return {
+        **summary(task),
+        "revision": task.revision,
+        "error": task.error_message,
+        "retryAt": retry_at.isoformat() if retry_at else None,
+        "ocrValues": task.ocr_values,
+        "decisions": task.decisions,
+        "completedAt": task.completed_at.isoformat() if task.completed_at else None,
+    }
+
+
+async def owned_task(
+    session: AsyncSession, owner_id: int, task_id: UUID, *, lock: bool = False
+) -> LicenseTask:
+    query = select(LicenseTask).where(LicenseTask.owner_id == owner_id, LicenseTask.id == task_id)
+    task = await session.scalar(query.with_for_update() if lock else query)
+    if task is None:
+        raise AppError(404, "任务不存在")
+    return task
+
+
+@router.get("")
+async def list_license_tasks(user: User = Depends(get_current_user), session: AsyncSession = Depends(get_db)):
+    query = select(LicenseTask).where(LicenseTask.owner_id == user.id).order_by(LicenseTask.created_at.desc())
+    return success([summary(task) for task in (await session.scalars(query)).all()])
+
+
+@router.put("/{task_id}")
+async def create_license_task(
+    task_id: UUID, request: Request, subject: Subject, business: Business,
+    user: User = Depends(get_current_user), session: AsyncSession = Depends(get_db),
+):
+    if request.headers.get("content-type", "").split(";")[0] != "image/png":
+        raise AppError(415, "请上传单张 PNG 营业执照图片。")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_UPLOAD:
+            raise AppError(413, "图片不能超过 10 MB。")
+        body.extend(chunk)
+    source = bytes(body)
+    if not is_single_png(source):
+        raise AppError(422, "图片损坏、像素过大或包含多帧，请上传单张有效 PNG。")
+    digest = sha256(source).hexdigest()
+    async with await psycopg.AsyncConnection.connect(settings.procrastinate_conninfo) as conn:
+        result = await conn.execute(
+            """
+            INSERT INTO license_tasks (id, owner_id, subject, business, source_png, source_sha256, status)
+            VALUES (%s, %s, %s, %s, %s, %s, 'queued')
+            ON CONFLICT (id) DO NOTHING RETURNING id
+            """,
+            (task_id, user.id, subject, business, source, digest),
+        )
+        if await result.fetchone():
+            await recognize_business_license.configure(connection=conn).defer_async(
+                task_id=str(task_id), attempt=1
+            )
+    task = await owned_task(session, user.id, task_id)
+    if (task.source_sha256, task.subject, task.business) != (digest, subject, business):
+        raise AppError(409, "这条任务已存在，请返回任务列表查看。")
+    return success(detail(task))
+
+
+@router.get("/{task_id}")
+async def get_license_task(
+    task_id: UUID, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_db)
+):
+    return success(detail(await owned_task(session, user.id, task_id)))
+
+
+@router.get("/{task_id}/image")
+async def get_license_image(
+    task_id: UUID, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_db)
+):
+    task = await owned_task(session, user.id, task_id)
+    await session.refresh(task, attribute_names=["source_png"])
+    return Response(
+        task.source_png, media_type="image/png",
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.post("/{task_id}/retry")
+async def retry_ocr(
+    task_id: UUID, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_db)
+):
+    async with await psycopg.AsyncConnection.connect(settings.procrastinate_conninfo) as conn:
+        result = await conn.execute(
+            """
+            UPDATE license_tasks
+            SET status = 'queued', attempt = attempt + 1, error_message = NULL, started_at = NULL
+            WHERE id = %s AND owner_id = %s AND (
+                status = 'failed' OR (status = 'processing' AND started_at <
+                    NOW() - make_interval(secs => %s))
+            )
+            RETURNING attempt
+            """,
+            (task_id, user.id, settings.paddle_ocr_timeout_seconds + 60),
+        )
+        row = await result.fetchone()
+        if row:
+            await recognize_business_license.configure(connection=conn).defer_async(
+                task_id=str(task_id), attempt=row[0]
+            )
+    task = await owned_task(session, user.id, task_id)
+    if not row and task.status not in ("queued", "processing"):
+        raise AppError(409, "当前任务无法重新识别。")
+    return success(detail(task))
+
+
+def require_reviewable(task: LicenseTask, revision: int):
+    if task.status != "ready" or task.revision != revision:
+        raise AppError(409, "任务已更新，请重新加载后再核对。")
+
+
+@router.put("/{task_id}/fields/{field}")
+async def save_license_decision(
+    task_id: UUID, field: str, request: ReviewDecision,
+    user: User = Depends(get_current_user), session: AsyncSession = Depends(get_db),
+):
+    if field not in FIELDS:
+        raise AppError(404, "核对字段不存在。")
+    task = await owned_task(session, user.id, task_id, lock=True)
+    require_reviewable(task, request.revision)
+    ocr_value = task.ocr_values.get(field)
+    if request.action == "accept":
+        if not ocr_value:
+            raise AppError(422, "该字段没有可接受的识别值，请拒绝并补录。")
+        decision = {"action": "accept", "value": ocr_value, "reason": None}
+    else:
+        reason = (request.reason or "").strip()
+        if not reason:
+            raise AppError(422, "请填写拒绝原因。")
+        entered_value = (request.value or "").strip()
+        value = normalize_value(field, entered_value) if entered_value else None
+        if entered_value and value is None:
+            raise AppError(422, "更正值格式不正确，请对照原件核对。")
+        if value is not None and value == ocr_value:
+            raise AppError(422, "更正值与识别值相同，如识别正确请接受。")
+        decision = {"action": "reject", "value": value, "reason": reason}
+    task.decisions = {**task.decisions, field: decision}
+    task.revision += 1
+    session.add(LicenseReviewEvent(
+        task_id=task.id, revision=task.revision, reviewer_id=user.id, field=field, decision=decision,
+    ))
+    await session.commit()
+    return success(detail(task))
+
+
+@router.post("/{task_id}/complete")
+async def complete_license_review(
+    task_id: UUID, request: ReviewCompletion,
+    user: User = Depends(get_current_user), session: AsyncSession = Depends(get_db),
+):
+    task = await owned_task(session, user.id, task_id, lock=True)
+    if task.status == "completed" and request.revision in (task.revision - 1, task.revision):
+        return success(detail(task))
+    require_reviewable(task, request.revision)
+    if not FIELDS.keys() <= task.decisions.keys():
+        raise AppError(422, "请先核对全部六项字段。")
+    values = {key: task.decisions[key]["value"] for key in FIELDS}
+    task.company_name = values["companyName"]
+    task.credit_code = values["creditCode"]
+    task.entity_type = values["entityType"]
+    task.representative = values["representative"]
+    task.address = values["address"]
+    task.established_on = date.fromisoformat(values["establishedOn"]) if values["establishedOn"] else None
+    task.revision += 1
+    task.status = "completed"
+    task.completed_at = datetime.now(UTC)
+    session.add(LicenseReviewEvent(
+        task_id=task.id, revision=task.revision, reviewer_id=user.id,
+        field="complete", decision={"action": "complete", "values": values},
+    ))
+    await session.commit()
+    return success(detail(task))

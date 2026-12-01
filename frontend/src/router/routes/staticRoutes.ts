@@ -73,6 +73,16 @@ export const staticRoutes: AppRouteRecordRaw[] = [
         meta: { title: 'menus.tasks.create.title', icon: 'ri:file-add-line' }
       },
       {
+        path: ':taskId/license',
+        name: 'LicenseWorkbench',
+        component: () => import('@views/tasks/workbench/license.vue'),
+        meta: {
+          title: '营业执照核对',
+          icon: 'ri:task-line',
+          activePath: REVIEW_WORKBENCH_PATH
+        }
+      },
+      {
         path: ':taskId/workbench',
         name: 'TaskWorkbench',
         component: () => import('@views/tasks/workbench/index.vue'),

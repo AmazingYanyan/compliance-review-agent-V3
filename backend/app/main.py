@@ -19,6 +19,7 @@ from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.license_tasks import router as license_tasks_router
 from app.api.v1.user import router as user_router
 from app.core.config import settings
 from app.core.responses import AppError, error_response
@@ -87,6 +88,7 @@ async def handle_unexpected_error(request: Request, exc: Exception) -> JSONRespo
 
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(user_router, prefix="/api/v1")
+app.include_router(license_tasks_router, prefix="/api/v1")
 
 
 @app.get("/health", response_model=dict, summary="健康检查")

@@ -7,21 +7,27 @@
 
     <section class="review-entry__panel" aria-labelledby="review-task-picker">
       <h2 id="review-task-picker">选择任务</h2>
+      <p v-if="loadFailed" role="alert"
+        >营业执照任务加载失败。 <button type="button" @click="refresh">重试</button></p
+      >
       <ul v-if="tasks.length" class="review-entry__tasks">
         <li v-for="task in tasks" :key="task.id">
           <RouterLink
             class="review-entry__task"
-            :to="{ name: 'TaskWorkbench', params: { taskId: task.id } }"
+            :to="{ name: task.routeName, params: { taskId: task.id } }"
           >
             <span class="review-entry__icon">
               <ElIcon aria-hidden="true"><OfficeBuilding /></ElIcon>
             </span>
             <span class="review-entry__task-info">
               <strong>{{ task.companyName }}</strong>
-              <small>{{ task.id }} · {{ task.materials.length }} 份材料</small>
+              <small
+                >{{ task.isDemo ? '演示任务' : task.typeLabel }} ·
+                {{ task.materialCount }} 份材料</small
+              >
             </span>
             <span class="review-status" :data-status="task.status">
-              {{ TASK_STATUS_TEXT[task.status] }}
+              {{ task.statusLabel }}
             </span>
             <ElIcon class="review-entry__arrow" aria-hidden="true"><ArrowRight /></ElIcon>
           </RouterLink>
@@ -37,11 +43,11 @@
 
 <script setup lang="ts">
   import { ArrowRight, OfficeBuilding } from '@element-plus/icons-vue'
-  import { listAllTasks, TASK_STATUS_TEXT } from '@/mock/tasks'
+  import { useTaskDirectory } from '@/hooks/core/useTaskDirectory'
 
   defineOptions({ name: 'ReviewWorkbenchEntry' })
 
-  const tasks = computed(listAllTasks)
+  const { tasks, loadFailed, refresh } = useTaskDirectory()
 </script>
 
 <style lang="scss" scoped>
