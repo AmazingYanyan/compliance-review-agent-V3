@@ -31,7 +31,7 @@ Business = Literal["一般授信-简单", "一般授信-复杂", "一般授信-�
 
 class ReviewDecision(BaseModel):
     revision: int = Field(ge=0)
-    action: Literal["accept", "reject"]
+    action: Literal["accept", "reject", "undo"]
     value: str | None = Field(default=None, max_length=500)
     reason: str | None = Field(default=None, max_length=500)
 
@@ -67,9 +67,7 @@ def is_single_png(data: bytes) -> bool:
 
 def summary(task: LicenseTask) -> dict:
     company = task.decisions.get("companyName")
-    name = task.company_name or (
-        company["value"] if company else task.ocr_values.get("companyName")
-    )
+    name = task.company_name or (company or {}).get("value") or task.ocr_values.get("companyName")
     return {
         "id": str(task.id),
         "companyName": name or "营业执照核对",
@@ -208,23 +206,31 @@ async def save_license_decision(
         raise AppError(404, "核对字段不存在。")
     task = await owned_task(session, user.id, task_id, lock=True)
     require_reviewable(task, request.revision)
+    decisions = dict(task.decisions)
     ocr_value = task.ocr_values.get(field)
-    if request.action == "accept":
+    if request.action == "undo":
+        previous = decisions.pop(field, None)
+        if previous is None:
+            return success(detail(task))
+        decision = {"action": "undo", "previous": previous}
+    elif request.action == "accept":
         if not ocr_value:
-            raise AppError(422, "该字段没有可接受的识别值，请拒绝并补录。")
+            raise AppError(422, "该字段没有可接受的识别值，可标记为拒绝。")
         decision = {"action": "accept", "value": ocr_value, "reason": None}
+        decisions[field] = decision
     else:
         reason = (request.reason or "").strip()
-        if not reason:
-            raise AppError(422, "请填写拒绝原因。")
         entered_value = (request.value or "").strip()
+        if entered_value and not reason:
+            raise AppError(422, "提交更正值时请填写拒绝原因。")
         value = normalize_value(field, entered_value) if entered_value else None
         if entered_value and value is None:
             raise AppError(422, "更正值格式不正确，请对照原件核对。")
         if value is not None and value == ocr_value:
             raise AppError(422, "更正值与识别值相同，如识别正确请接受。")
-        decision = {"action": "reject", "value": value, "reason": reason}
-    task.decisions = {**task.decisions, field: decision}
+        decision = {"action": "reject", "value": value, "reason": reason or None}
+        decisions[field] = decision
+    task.decisions = decisions
     task.revision += 1
     session.add(LicenseReviewEvent(
         task_id=task.id, revision=task.revision, reviewer_id=user.id, field=field, decision=decision,

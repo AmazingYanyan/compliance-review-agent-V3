@@ -108,12 +108,27 @@ async def test_license_review_round_trip(client, monkeypatch):
     assert invalid.status_code == 422
 
     revision = 0
+    for action, count in (("accept", 1), ("undo", 0), ("reject", 1), ("undo", 0)):
+        result = await client.put(url + "/fields/companyName", headers=owner, json={
+            "revision": revision, "action": action,
+        })
+        assert result.status_code == 200, result.text
+        revision += 1
+        saved = (await client.get(url, headers=owner)).json()["data"]
+        assert saved["revision"] == revision and saved["reviewedCount"] == count
+        assert saved["ocrValues"]["companyName"] == task["ocrValues"]["companyName"]
+        assert saved["companyName"] == task["companyName"]
+        if action == "undo":
+            assert "companyName" not in saved["decisions"]
+        elif action == "reject":
+            assert saved["decisions"]["companyName"] == {"action": "reject", "value": None, "reason": None}
+
     for field in license_ocr.FIELDS:
         action = {"action": "accept"}
         if field == "representative":
             action = {"action": "reject", "value": "李某", "reason": "识别值与原件不一致"}
         if field == "address":
-            action = {"action": "reject", "value": None, "reason": "原件字段无法辨认"}
+            action = {"action": "reject"}
         result = await client.put(f"{url}/fields/{field}", headers=owner, json={"revision": revision, **action})
         assert result.status_code == 200, result.text
         revision += 1
@@ -126,6 +141,9 @@ async def test_license_review_round_trip(client, monkeypatch):
     assert (await client.post(url + "/complete", headers=owner, json={"revision": revision})).status_code == 200
     assert completed.json()["data"]["reviewedCount"] == 6
     assert completed.json()["data"]["status"] == "completed"
+    assert (await client.put(url + "/fields/companyName", headers=owner, json={
+        "revision": revision + 1, "action": "undo",
+    })).status_code == 409
     assert (await client.get(PATH, headers=other)).json()["data"] == []
     assert (await client.get(PATH, headers=owner)).json()["data"][0]["status"] == "completed"
     async with AsyncSessionLocal() as session:
@@ -136,7 +154,9 @@ async def test_license_review_round_trip(client, monkeypatch):
         assert record.address is None
         assert record.established_on.isoformat() == "2020-01-02"
         history = (await session.scalars(select(LicenseReviewEvent).order_by(LicenseReviewEvent.revision))).all()
-        assert len(history) == 7 and history[-1].field == "complete"
+        assert len(history) == 11 and history[-1].field == "complete"
+        assert history[1].decision["previous"]["action"] == "accept"
+        assert history[3].decision["previous"]["action"] == "reject"
 
 
 def test_unknown_or_conflicting_fields_remain_empty():

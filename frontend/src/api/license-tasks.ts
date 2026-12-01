@@ -87,11 +87,11 @@ export function saveLicenseField(
   id: string,
   key: LicenseField,
   revision: number,
-  decision: FieldDecision
+  action: FieldDecision['action'] | 'undo'
 ) {
   return request.put<LicenseTask>({
     url: base + '/' + id + '/fields/' + key,
-    data: { revision, ...decision },
+    data: { revision, action },
     showErrorMessage: false
   })
 }

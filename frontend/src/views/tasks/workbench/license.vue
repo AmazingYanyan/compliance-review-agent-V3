@@ -95,125 +95,6 @@
           :max="LICENSE_FIELDS.length"
           aria-label="字段核对进度"
         />
-        <div class="license-point">
-          <div class="license-point-heading">
-            <div>
-              <p class="license-point-step"
-                >第 {{ selectedIndex + 1 }} 项，共 {{ LICENSE_FIELDS.length }} 项</p
-              >
-              <h3 ref="pointHeading" tabindex="-1">{{ selectedLabel }}</h3>
-            </div>
-            <span :data-decision="currentDecision?.action" class="license-field-status">{{
-              decisionLabel(currentDecision)
-            }}</span>
-          </div>
-          <dl class="license-values">
-            <div>
-              <dt>OCR 识别值</dt>
-              <dd :class="{ 'is-missing': !recognizedValue }">{{
-                recognizedValue || '未提取到字段'
-              }}</dd>
-            </div>
-            <div v-if="currentDecision">
-              <dt>人工核对值</dt>
-              <dd>
-                {{ currentDecision.value || '已确认留空' }}
-                <p v-if="currentDecision.reason" class="license-reason"
-                  >拒绝原因：{{ currentDecision.reason }}</p
-                >
-              </dd>
-            </div>
-          </dl>
-
-          <div v-if="task.status === 'ready'" class="license-decision">
-            <div v-if="!rejecting" class="license-actions">
-              <button
-                type="button"
-                class="license-button license-button--accept"
-                :disabled="busy || !recognizedValue || currentDecision?.action === 'accept'"
-                @click="accept"
-              >
-                <ElIcon aria-hidden="true"><Check /></ElIcon> 接受识别值
-              </button>
-              <button
-                type="button"
-                class="license-button license-button--reject"
-                :disabled="busy"
-                @click="openReject"
-              >
-                <ElIcon aria-hidden="true"><Close /></ElIcon>
-                {{ currentDecision?.action === 'reject' ? '修改拒绝决定' : '拒绝识别值' }}
-              </button>
-              <p v-if="!recognizedValue" class="license-hint"
-                >没有可接受的识别值。可对照原图补录，或说明原因后留空。</p
-              >
-            </div>
-            <form v-else class="license-correction" @submit.prevent="reject">
-              <p class="license-correction-intro"
-                >拒绝后将用更正值保存此字段。原件没有该字段时，可留空并注明原因。</p
-              >
-              <label>
-                <span>更正值 <small>选填</small></span>
-                <input
-                  ref="correctionInput"
-                  v-model="correction"
-                  :disabled="busy"
-                  :type="selected === 'establishedOn' ? 'date' : 'text'"
-                  maxlength="500"
-                  placeholder="按原图录入"
-                />
-              </label>
-              <label>
-                <span>拒绝原因 <small>必填</small></span>
-                <select v-model="reason" required :disabled="busy">
-                  <option value="" disabled>请选择原因</option>
-                  <option>识别值与原件不一致</option>
-                  <option>OCR 未提取到字段</option>
-                  <option>原件未载明该字段</option>
-                  <option>原件模糊，无法确认</option>
-                  <option value="other">其他原因</option>
-                </select>
-              </label>
-              <label v-if="reason === 'other'" class="license-correction-note">
-                <span>原因说明</span>
-                <input v-model="otherReason" maxlength="500" required :disabled="busy" />
-              </label>
-              <div class="license-actions">
-                <button
-                  type="submit"
-                  class="license-button license-button--reject-solid"
-                  :disabled="busy"
-                  >保存拒绝决定</button
-                >
-                <button
-                  type="button"
-                  class="license-button"
-                  :disabled="busy"
-                  @click="rejecting = false"
-                  >取消</button
-                >
-              </div>
-            </form>
-          </div>
-        </div>
-
-        <p v-if="actionError" class="license-action-error" role="alert">{{ actionError }}</p>
-        <footer class="license-finish">
-          <p role="status">{{
-            task.status === 'completed'
-              ? '核对已完成，结果已入库。'
-              : feedback || '每项决定会单独保存。'
-          }}</p>
-          <button
-            v-if="task.status === 'ready'"
-            type="button"
-            class="license-button license-button--accept"
-            :disabled="busy || rejecting || task.reviewedCount !== LICENSE_FIELDS.length"
-            @click="finish"
-          >
-            <ElIcon aria-hidden="true"><CircleCheck /></ElIcon> 完成核对
-          </button>
-        </footer>
         <div class="license-field-overview">
           <h3>全部核对项</h3>
           <nav class="license-fields" aria-label="选择核对字段">
@@ -234,6 +115,95 @@
             </button>
           </nav>
         </div>
+
+        <div class="license-point">
+          <div class="license-point-heading">
+            <div>
+              <p class="license-point-step"
+                >第 {{ selectedIndex + 1 }} 项，共 {{ LICENSE_FIELDS.length }} 项</p
+              >
+              <h3 ref="pointHeading" tabindex="-1">{{ selectedLabel }}</h3>
+            </div>
+            <span :data-decision="currentDecision?.action" class="license-field-status">{{
+              decisionLabel(currentDecision)
+            }}</span>
+          </div>
+          <dl class="license-values">
+            <dt>OCR 识别值</dt>
+            <dd :class="{ 'is-missing': !recognizedValue }">{{
+              recognizedValue || '未提取到字段'
+            }}</dd>
+          </dl>
+
+          <div v-if="task.status === 'ready'" class="license-decision">
+            <div class="license-actions">
+              <button
+                v-if="!currentDecision || currentDecision.action === 'accept'"
+                type="button"
+                class="license-button license-button--accept"
+                :class="{ 'is-selected': currentDecision?.action === 'accept' }"
+                :aria-pressed="currentDecision?.action === 'accept'"
+                :aria-label="currentDecision ? '已接受，再次点击撤销接受' : undefined"
+                :aria-disabled="busy"
+                :disabled="!recognizedValue && !currentDecision"
+                @click="toggleDecision('accept')"
+              >
+                <ElIcon aria-hidden="true"><Check /></ElIcon>
+                <span class="license-choice-label">{{
+                  currentDecision ? '已接受' : '接受识别值'
+                }}</span>
+                <span v-if="currentDecision" class="license-undo-label" aria-hidden="true"
+                  >再次点击撤销</span
+                >
+              </button>
+              <button
+                v-if="!currentDecision || currentDecision.action === 'reject'"
+                type="button"
+                class="license-button license-button--reject"
+                :class="{ 'is-selected': currentDecision?.action === 'reject' }"
+                :aria-pressed="currentDecision?.action === 'reject'"
+                :aria-label="currentDecision ? '已拒绝，再次点击撤销拒绝' : undefined"
+                :aria-disabled="busy"
+                @click="toggleDecision('reject')"
+              >
+                <ElIcon aria-hidden="true"><Close /></ElIcon>
+                <span class="license-choice-label">{{
+                  currentDecision ? '已拒绝' : '拒绝识别值'
+                }}</span>
+                <span v-if="currentDecision" class="license-undo-label" aria-hidden="true"
+                  >再次点击撤销</span
+                >
+              </button>
+            </div>
+            <p
+              class="license-decision-note"
+              :class="{ 'license-decision-note--rejected': currentDecision?.action === 'reject' }"
+            >
+              <template v-if="currentDecision?.action === 'reject'"
+                >已标记不认可该识别结果。</template
+              >
+              <template v-else-if="!recognizedValue">未提取到值，可标记为拒绝。</template>
+            </p>
+          </div>
+        </div>
+
+        <p v-if="actionError" class="license-action-error" role="alert">{{ actionError }}</p>
+        <footer class="license-finish">
+          <p role="status">{{
+            task.status === 'completed'
+              ? '核对已完成，结果已入库。'
+              : feedback || '每项决定会单独保存。'
+          }}</p>
+          <button
+            v-if="task.status === 'ready'"
+            type="button"
+            class="license-button license-button--accept"
+            :disabled="busy || task.reviewedCount !== LICENSE_FIELDS.length"
+            @click="finish"
+          >
+            <ElIcon aria-hidden="true"><CircleCheck /></ElIcon> 完成核对
+          </button>
+        </footer>
       </section>
 
       <section v-else class="license-card license-wait" aria-labelledby="wait-title">
@@ -321,11 +291,6 @@
   const busy = ref(false)
   const selected = ref<LicenseField>(LICENSE_FIELDS[0].key)
   const pointHeading = ref<HTMLHeadingElement>()
-  const correctionInput = ref<HTMLInputElement>()
-  const rejecting = ref(false)
-  const correction = ref('')
-  const reason = ref('')
-  const otherReason = ref('')
   const now = ref(Date.now())
   let pollTimer: number | undefined
   let loadingImage = false
@@ -345,7 +310,7 @@
   function decisionLabel(decision?: FieldDecision) {
     if (!decision) return '待核对'
     if (decision.action === 'accept') return '已接受'
-    return decision.value ? '已更正' : '已拒绝 · 留空'
+    return '已拒绝'
   }
 
   function applyTask(result: LicenseTask) {
@@ -405,7 +370,6 @@
 
   function selectField(key: LicenseField) {
     selected.value = key
-    rejecting.value = false
     actionError.value = ''
   }
 
@@ -424,16 +388,6 @@
     if (event.key === 'Escape' && focusMode.value && !imageOpen.value && !event.defaultPrevented) {
       focusMode.value = false
     }
-  }
-
-  function openReject() {
-    const prior = currentDecision.value
-    correction.value = prior?.action === 'reject' ? (prior.value ?? '') : ''
-    reason.value = prior?.action === 'reject' ? 'other' : ''
-    otherReason.value = prior?.action === 'reject' ? (prior.reason ?? '') : ''
-    rejecting.value = true
-    actionError.value = ''
-    nextTick(() => correctionInput.value?.focus())
   }
 
   async function execute(operation: () => Promise<LicenseTask>) {
@@ -455,40 +409,17 @@
     }
   }
 
-  async function save(decision: FieldDecision) {
+  async function toggleDecision(choice: FieldDecision['action']) {
     if (!task.value) return
     const field = selected.value
     const revision = task.value.revision
-    const firstDecision = !task.value.decisions[field]
     const label = selectedLabel.value
-    if (!(await execute(() => saveLicenseField(id, field, revision, decision)))) return
-    rejecting.value = false
-    const result = task.value?.decisions[field]
-    feedback.value = label + '：' + decisionLabel(result) + '，已保存。'
-    if (firstDecision) {
-      const index = LICENSE_FIELDS.findIndex((item) => item.key === field)
-      const pending = [...LICENSE_FIELDS.slice(index + 1), ...LICENSE_FIELDS.slice(0, index)].find(
-        (item) => !task.value?.decisions[item.key]
-      )
-      if (pending) {
-        selectField(pending.key)
-        await nextTick()
-        pointHeading.value?.focus({ preventScroll: true })
-      }
-    }
-  }
-
-  function accept() {
-    return save({ action: 'accept', value: null, reason: null })
-  }
-
-  function reject() {
-    const explanation = (reason.value === 'other' ? otherReason.value : reason.value).trim()
-    if (!explanation) {
-      actionError.value = '请填写拒绝原因。'
-      return
-    }
-    return save({ action: 'reject', value: correction.value.trim() || null, reason: explanation })
+    const action = currentDecision.value?.action === choice ? 'undo' : choice
+    if (!(await execute(() => saveLicenseField(id, field, revision, action)))) return
+    feedback.value =
+      action === 'undo'
+        ? `${label}：已撤销决定。`
+        : `${label}：${decisionLabel(task.value?.decisions[field])}，已保存。`
   }
 
   function finish() {
@@ -517,6 +448,8 @@
     --reject-ink: #993d2b;
     --reject-line: #e5b9ac;
     --reject-bg: #fff2ed;
+    --license-panel-top: 112px;
+    --license-panel-height: max(350px, calc(100dvh - 240px));
 
     max-width: 1600px;
     padding: 15px 0 32px;
@@ -581,8 +514,9 @@
     background: var(--review-canvas);
   }
 
-  .license-review--focus .license-source {
-    top: 100px;
+  .license-review--focus {
+    --license-panel-top: 100px;
+    --license-panel-height: max(350px, calc(100dvh - 165px));
   }
 
   .license-back {
@@ -628,9 +562,35 @@
     border-radius: 13px;
   }
 
-  .license-source {
+  .license-source,
+  .license-checks {
     position: sticky;
-    top: 112px;
+    top: var(--license-panel-top);
+    height: var(--license-panel-height);
+    min-height: 0;
+  }
+
+  .license-source {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .license-source .license-card-heading {
+    flex-shrink: 0;
+  }
+
+  .license-checks {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scroll-padding-top: 78px;
+    scrollbar-gutter: stable;
+  }
+
+  .license-checks > .license-card-heading {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--review-surface);
   }
 
   .license-card-heading {
@@ -652,8 +612,9 @@
 
   .license-image-area {
     display: grid;
-    place-items: center;
-    min-height: 180px;
+    flex: 1;
+    place-items: start center;
+    min-height: 0;
     padding: 12px;
     overflow: auto;
     background: var(--review-canvas);
@@ -722,8 +683,7 @@
   }
 
   .license-field-overview {
-    padding: 15px 16px 16px;
-    border-top: 1px solid var(--review-line);
+    padding: 0 16px 14px;
 
     h3 {
       margin: 0 0 10px;
@@ -791,7 +751,7 @@
   }
 
   .license-point {
-    padding: 20px;
+    padding: 14px;
     margin: 0 16px;
     background: var(--review-canvas);
     border: 1px solid var(--review-line);
@@ -803,7 +763,7 @@
 
     h3 {
       margin: 0;
-      font-size: 21px;
+      font-size: 15px;
       font-weight: 700;
     }
   }
@@ -815,26 +775,21 @@
   }
 
   .license-values {
-    display: grid;
-    gap: 7px;
-    margin: 0 0 12px;
-
-    > div {
-      padding: 12px 14px;
-      background: var(--review-surface);
-      border: 1px solid var(--review-line);
-      border-radius: 7px;
-    }
+    padding: 9px 11px;
+    margin: 0 0 11px;
+    background: var(--review-surface);
+    border: 1px solid var(--review-line);
+    border-radius: 7px;
 
     dt {
-      font-size: 12px;
+      font-size: 13px;
       color: var(--review-muted);
     }
 
     dd {
       margin: 3px 0 0;
-      font-size: 18px;
-      font-weight: 650;
+      font-size: 14px;
+      font-weight: 600;
       overflow-wrap: anywhere;
     }
 
@@ -844,23 +799,42 @@
     }
   }
 
-  .license-reason,
-  .license-hint,
-  .license-finish p {
-    margin: 3px 0 0;
-    font-size: 12px;
+  .license-finish p,
+  .license-decision-note {
+    margin: 0;
+    font-size: 13px;
     color: var(--review-muted);
-    overflow-wrap: anywhere;
-  }
-
-  .license-hint {
-    flex: 1 0 100%;
   }
 
   .license-actions {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+    max-width: 320px;
+
+    .license-button--reject {
+      grid-column: 2;
+    }
+
+    .is-selected:hover .license-choice-label,
+    .is-selected:focus-visible .license-choice-label,
+    .license-undo-label {
+      display: none;
+    }
+
+    .is-selected:hover .license-undo-label,
+    .is-selected:focus-visible .license-undo-label {
+      display: inline;
+    }
+  }
+
+  .license-decision-note {
+    min-height: 1.5em;
+    margin-top: 4px;
+  }
+
+  .license-decision-note--rejected {
+    color: var(--reject-ink);
   }
 
   .license-button {
@@ -889,9 +863,7 @@
     }
   }
 
-  .license-review button:focus-visible,
-  .license-review input:focus-visible,
-  .license-review select:focus-visible {
+  .license-review button:focus-visible {
     outline: 2px solid var(--review-accent);
     outline-offset: 2px;
   }
@@ -916,15 +888,8 @@
     border-color: var(--reject-ink);
   }
 
-  .license-button--reject-solid {
-    color: #fff;
-    background: #923c2a;
-    border-color: #923c2a;
-  }
-
-  .license-button--reject-solid:hover:enabled {
-    background: #783021;
-    border-color: #783021;
+  .license-button--reject.is-selected {
+    background: var(--reject-bg);
   }
 
   .license-button--compact {
@@ -934,48 +899,6 @@
 
   .license-mobile-source {
     display: none;
-  }
-
-  .license-correction {
-    display: grid;
-    gap: 9px;
-    padding: 11px;
-    background: var(--reject-bg);
-    border: 1px solid var(--reject-line);
-    border-radius: 8px;
-
-    label {
-      display: grid;
-      gap: 3px;
-    }
-
-    label > span {
-      font-size: 12px;
-      font-weight: 650;
-    }
-
-    small {
-      margin-left: 4px;
-      font-weight: 400;
-      color: var(--review-muted);
-    }
-
-    input,
-    select {
-      width: 100%;
-      min-height: 35px;
-      padding: 5px 8px;
-      color: var(--review-ink);
-      background: var(--review-surface);
-      border: 1px solid var(--review-line);
-      border-radius: 6px;
-    }
-  }
-
-  .license-correction-intro {
-    margin: 0;
-    font-size: 12px;
-    color: var(--reject-ink);
   }
 
   .license-finish {
@@ -1019,16 +942,9 @@
     border-radius: 12px;
   }
 
-  @media (width >= 1200px) {
-    .license-correction {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-
-      > p,
-      > div,
-      .license-correction-note {
-        grid-column: 1 / -1;
-      }
-    }
+  .license-actions > .license-button[aria-disabled='true'] {
+    cursor: wait;
+    opacity: 0.65;
   }
 
   .license-actions > .license-button {
@@ -1044,6 +960,9 @@
 
     .license-fields button {
       grid-template-columns: auto minmax(0, 1fr);
+      row-gap: 0;
+      padding-block: 3px;
+      line-height: 1.35;
     }
 
     .license-fields .license-field-status {
@@ -1060,6 +979,10 @@
       grid-row: 1;
     }
 
+    .license-checks > .license-card-heading {
+      position: static;
+    }
+
     .license-header {
       flex-wrap: wrap;
     }
@@ -1068,8 +991,11 @@
       padding: 14px;
     }
 
-    .license-source {
+    .license-source,
+    .license-checks {
       position: static;
+      height: auto;
+      overflow: visible;
     }
 
     .license-image-area:not(.license-image-area--actual) img {
