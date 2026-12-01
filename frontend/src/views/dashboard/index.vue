@@ -305,18 +305,18 @@
   }
 
   .review-metric__icon--pending {
-    color: var(--el-color-warning);
-    background: var(--el-color-warning-light-9);
+    color: var(--review-pending-ink);
+    background: var(--review-pending-bg);
   }
 
   .review-metric__icon--in_review {
-    color: var(--el-color-primary);
-    background: var(--el-color-primary-light-9);
+    color: var(--review-active-ink);
+    background: var(--review-active-bg);
   }
 
   .review-metric__icon--completed {
-    color: var(--el-color-success);
-    background: var(--el-color-success-light-9);
+    color: var(--review-accent);
+    background: var(--review-soft);
   }
 
   .review-queue {

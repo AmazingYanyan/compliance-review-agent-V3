@@ -15,7 +15,6 @@
             ref="formRef"
             :model="formData"
             :rules="rules"
-            :key="formKey"
             label-position="top"
             class="auth-form"
             :disabled="loading"
@@ -97,7 +96,7 @@
 
   defineOptions({ name: 'Login' })
 
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const userStore = useUserStore()
   const authStore = useAuthStore()
   const router = useRouter()
@@ -105,18 +104,12 @@
   const { bounceKey, triggerBounce } = useBounce()
 
   const formRef = ref<FormInstance>()
-  const formKey = ref(0)
   const loading = ref(false)
   const errorMessage = ref('')
 
   const formData = reactive({
     email: '',
     password: ''
-  })
-
-  // 监听语言切换，重置表单
-  watch(locale, () => {
-    formKey.value++
   })
 
   const rules = computed<FormRules>(() => ({

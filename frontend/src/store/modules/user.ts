@@ -8,7 +8,6 @@
  * - 用户登录状态管理
  * - 用户信息存储
  * - 访问令牌和刷新令牌管理
- * - 语言设置
  * - 搜索历史记录
  * - 锁屏状态和密码管理
  * - 登出清理逻辑
@@ -18,7 +17,6 @@
  * - 用户登录和认证
  * - 权限验证
  * - 个人信息展示
- * - 多语言切换
  * - 锁屏功能
  * - 搜索历史管理
  *
@@ -33,13 +31,11 @@
  */
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { LanguageEnum } from '@/enums/appEnum'
 import { router } from '@/router'
 import { useSettingStore } from './setting'
 import { useWorktabStore } from './worktab'
 import { AppRouteRecord } from '@/types/router'
 import { RoutesAlias } from '@/router/routesAlias'
-import { setPageTitle } from '@/utils/router'
 import { resetRouterState } from '@/router/guards/beforeEach'
 import { useMenuStore } from './menu'
 import { StorageConfig } from '@/utils/storage/storage-config'
@@ -47,212 +43,186 @@ import { fetchLogout } from '@/api/auth'
 
 /**
  * 用户状态管理
- * 管理用户登录状态、个人信息、语言设置、搜索历史、锁屏状态等
+ * 管理用户登录状态、个人信息、搜索历史、锁屏状态等
  */
-export const useUserStore = defineStore(
-  'userStore',
-  () => {
-    // 语言设置
-    const language = ref(LanguageEnum.ZH)
-    // 登录状态
-    const isLogin = ref(false)
-    // 锁屏状态
-    const isLock = ref(false)
-    // 锁屏密码
-    const lockPassword = ref('')
-    // 用户信息
-    const info = ref<Partial<Api.Auth.UserInfo>>({})
-    // 搜索历史记录
-    const searchHistory = ref<AppRouteRecord[]>([])
-    // 访问令牌（仅存在于内存，不持久化）
-    const accessToken = ref('')
+export const useUserStore = defineStore('userStore', () => {
+  // 登录状态
+  const isLogin = ref(false)
+  // 锁屏状态
+  const isLock = ref(false)
+  // 锁屏密码
+  const lockPassword = ref('')
+  // 用户信息
+  const info = ref<Partial<Api.Auth.UserInfo>>({})
+  // 搜索历史记录
+  const searchHistory = ref<AppRouteRecord[]>([])
+  // 访问令牌（仅存在于内存，不持久化）
+  const accessToken = ref('')
 
-    // 计算属性：获取用户信息
-    const getUserInfo = computed(() => info.value)
-    // 计算属性：获取设置状态
-    const getSettingState = computed(() => useSettingStore().$state)
-    // 计算属性：获取工作台状态
-    const getWorktabState = computed(() => useWorktabStore().$state)
+  // 计算属性：获取用户信息
+  const getUserInfo = computed(() => info.value)
+  // 计算属性：获取设置状态
+  const getSettingState = computed(() => useSettingStore().$state)
+  // 计算属性：获取工作台状态
+  const getWorktabState = computed(() => useWorktabStore().$state)
 
-    /**
-     * 设置用户信息
-     * @param newInfo 新的用户信息
-     */
-    const setUserInfo = (newInfo: Api.Auth.UserInfo) => {
-      info.value = newInfo
+  /**
+   * 设置用户信息
+   * @param newInfo 新的用户信息
+   */
+  const setUserInfo = (newInfo: Api.Auth.UserInfo) => {
+    info.value = newInfo
+  }
+
+  /**
+   * 设置登录状态
+   * @param status 登录状态
+   */
+  const setLoginStatus = (status: boolean) => {
+    isLogin.value = status
+  }
+
+  /**
+   * 设置搜索历史
+   * @param list 搜索历史列表
+   */
+  const setSearchHistory = (list: AppRouteRecord[]) => {
+    searchHistory.value = list
+  }
+
+  /**
+   * 设置锁屏状态
+   * @param status 锁屏状态
+   */
+  const setLockStatus = (status: boolean) => {
+    isLock.value = status
+  }
+
+  /**
+   * 设置锁屏密码
+   * @param password 锁屏密码
+   */
+  const setLockPassword = (password: string) => {
+    lockPassword.value = password
+  }
+
+  /**
+   * 设置访问令牌
+   * @param newAccessToken 访问令牌（仅存内存）
+   */
+  const setToken = (newAccessToken: string) => {
+    accessToken.value = newAccessToken
+  }
+
+  /**
+   * 清理本地会话状态（不跳转路由）
+   * 用于会话失效时由路由守卫调用，避免在导航过程中再次 push 造成冲突
+   */
+  const clearSession = () => {
+    // 清空用户信息
+    info.value = {}
+    // 重置登录状态
+    isLogin.value = false
+    // 重置锁屏状态
+    isLock.value = false
+    // 清空锁屏密码
+    lockPassword.value = ''
+    // 清空访问令牌
+    accessToken.value = ''
+    // 移除iframe路由缓存
+    sessionStorage.removeItem('iframeRoutes')
+    // 清空主页路径
+    useMenuStore().setHomePath('')
+    // 重置路由状态
+    resetRouterState(500)
+  }
+
+  /**
+   * 退出登录（本地清理）
+   * 只清理前端状态并跳转登录页，不调用后端接口。
+   * 适用于 401 等会话已失效的场景。
+   */
+  const logOut = () => {
+    // 保存当前用户 ID，用于下次登录时判断是否为同一用户
+    const currentUserId = info.value.id
+    if (currentUserId) {
+      localStorage.setItem(StorageConfig.LAST_USER_ID_KEY, String(currentUserId))
     }
 
-    /**
-     * 设置登录状态
-     * @param status 登录状态
-     */
-    const setLoginStatus = (status: boolean) => {
-      isLogin.value = status
-    }
+    clearSession()
 
-    /**
-     * 设置语言
-     * @param lang 语言枚举值
-     */
-    const setLanguage = (lang: LanguageEnum) => {
-      setPageTitle(router.currentRoute.value)
-      language.value = lang
-    }
+    // 跳转到登录页，携带当前路由作为 redirect 参数
+    // 已经在登录页时不带 redirect，避免出现嵌套的查询参数
+    const currentRoute = router.currentRoute.value
+    const redirect = currentRoute.path !== RoutesAlias.Login ? currentRoute.fullPath : undefined
+    router.push({
+      name: 'Login',
+      query: redirect ? { redirect } : undefined
+    })
+  }
 
-    /**
-     * 设置搜索历史
-     * @param list 搜索历史列表
-     */
-    const setSearchHistory = (list: AppRouteRecord[]) => {
-      searchHistory.value = list
-    }
-
-    /**
-     * 设置锁屏状态
-     * @param status 锁屏状态
-     */
-    const setLockStatus = (status: boolean) => {
-      isLock.value = status
-    }
-
-    /**
-     * 设置锁屏密码
-     * @param password 锁屏密码
-     */
-    const setLockPassword = (password: string) => {
-      lockPassword.value = password
-    }
-
-    /**
-     * 设置访问令牌
-     * @param newAccessToken 访问令牌（仅存内存）
-     */
-    const setToken = (newAccessToken: string) => {
-      accessToken.value = newAccessToken
-    }
-
-    /**
-     * 清理本地会话状态（不跳转路由）
-     * 用于会话失效时由路由守卫调用，避免在导航过程中再次 push 造成冲突
-     */
-    const clearSession = () => {
-      // 清空用户信息
-      info.value = {}
-      // 重置登录状态
-      isLogin.value = false
-      // 重置锁屏状态
-      isLock.value = false
-      // 清空锁屏密码
-      lockPassword.value = ''
-      // 清空访问令牌
-      accessToken.value = ''
-      // 移除iframe路由缓存
-      sessionStorage.removeItem('iframeRoutes')
-      // 清空主页路径
-      useMenuStore().setHomePath('')
-      // 重置路由状态
-      resetRouterState(500)
-    }
-
-    /**
-     * 退出登录（本地清理）
-     * 只清理前端状态并跳转登录页，不调用后端接口。
-     * 适用于 401 等会话已失效的场景。
-     */
-    const logOut = () => {
-      // 保存当前用户 ID，用于下次登录时判断是否为同一用户
-      const currentUserId = info.value.id
-      if (currentUserId) {
-        localStorage.setItem(StorageConfig.LAST_USER_ID_KEY, String(currentUserId))
-      }
-
-      clearSession()
-
-      // 跳转到登录页，携带当前路由作为 redirect 参数
-      // 已经在登录页时不带 redirect，避免出现嵌套的查询参数
-      const currentRoute = router.currentRoute.value
-      const redirect = currentRoute.path !== RoutesAlias.Login ? currentRoute.fullPath : undefined
-      router.push({
-        name: 'Login',
-        query: redirect ? { redirect } : undefined
-      })
-    }
-
-    /**
-     * 退出登录（完整流程）
-     * 先调用后端撤销当前 refresh 会话并清除 Cookie，再做本地清理。
-     * 后端不可用时也要保证本地会话被清掉。
-     */
-    const signOut = async () => {
-      try {
-        await fetchLogout()
-      } catch (error) {
-        console.warn('[UserStore] 退出接口调用失败，仍执行本地清理', error)
-      } finally {
-        logOut()
-      }
-    }
-
-    /**
-     * 检查并清理工作台标签页
-     * 如果不是同一用户登录，清空工作台标签页
-     * 应在登录成功后调用
-     */
-    const checkAndClearWorktabs = () => {
-      const lastUserId = localStorage.getItem(StorageConfig.LAST_USER_ID_KEY)
-      const currentUserId = info.value.id
-
-      // 无法获取当前用户 ID，跳过检查
-      if (!currentUserId) return
-
-      // 首次登录或缓存已清除，保留现有标签页
-      if (!lastUserId) {
-        return
-      }
-
-      // 不同用户登录，清空工作台标签页
-      if (String(currentUserId) !== lastUserId) {
-        const worktabStore = useWorktabStore()
-        worktabStore.opened = []
-        worktabStore.keepAliveExclude = []
-      }
-
-      // 清除临时存储
-      localStorage.removeItem(StorageConfig.LAST_USER_ID_KEY)
-    }
-
-    return {
-      language,
-      isLogin,
-      isLock,
-      lockPassword,
-      info,
-      searchHistory,
-      accessToken,
-      getUserInfo,
-      getSettingState,
-      getWorktabState,
-      setUserInfo,
-      setLoginStatus,
-      setLanguage,
-      setSearchHistory,
-      setLockStatus,
-      setLockPassword,
-      setToken,
-      clearSession,
-      logOut,
-      signOut,
-      checkAndClearWorktabs
-    }
-  },
-  {
-    persist: {
-      key: 'user',
-      storage: localStorage,
-      // 只持久化语言偏好：
-      // access token 只存在内存，登录状态由 refresh cookie 恢复，
-      // 用户信息每次进入受保护页面时重新向后端拉取。
-      pick: ['language']
+  /**
+   * 退出登录（完整流程）
+   * 先调用后端撤销当前 refresh 会话并清除 Cookie，再做本地清理。
+   * 后端不可用时也要保证本地会话被清掉。
+   */
+  const signOut = async () => {
+    try {
+      await fetchLogout()
+    } catch (error) {
+      console.warn('[UserStore] 退出接口调用失败，仍执行本地清理', error)
+    } finally {
+      logOut()
     }
   }
-)
+
+  /**
+   * 检查并清理工作台标签页
+   * 如果不是同一用户登录，清空工作台标签页
+   * 应在登录成功后调用
+   */
+  const checkAndClearWorktabs = () => {
+    const lastUserId = localStorage.getItem(StorageConfig.LAST_USER_ID_KEY)
+    const currentUserId = info.value.id
+
+    // 无法获取当前用户 ID，跳过检查
+    if (!currentUserId) return
+
+    // 首次登录或缓存已清除，保留现有标签页
+    if (!lastUserId) {
+      return
+    }
+
+    // 不同用户登录，清空工作台标签页
+    if (String(currentUserId) !== lastUserId) {
+      const worktabStore = useWorktabStore()
+      worktabStore.opened = []
+      worktabStore.keepAliveExclude = []
+    }
+
+    // 清除临时存储
+    localStorage.removeItem(StorageConfig.LAST_USER_ID_KEY)
+  }
+
+  return {
+    isLogin,
+    isLock,
+    lockPassword,
+    info,
+    searchHistory,
+    accessToken,
+    getUserInfo,
+    getSettingState,
+    getWorktabState,
+    setUserInfo,
+    setLoginStatus,
+    setSearchHistory,
+    setLockStatus,
+    setLockPassword,
+    setToken,
+    clearSession,
+    logOut,
+    signOut,
+    checkAndClearWorktabs
+  }
+})

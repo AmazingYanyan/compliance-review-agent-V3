@@ -139,32 +139,10 @@ export function useSettingsConfig() {
         headerBarKey: 'refreshButton' as const
       },
       {
-        key: 'showCrumbs',
-        label: t('setting.basics.list.breadcrumb'),
-        type: 'switch' as const,
-        handler: 'crumbs',
-        mobileHide: true,
-        headerBarKey: 'breadcrumb' as const
-      },
-      {
-        key: 'showLanguage',
-        label: t('setting.basics.list.language'),
-        type: 'switch' as const,
-        handler: 'language',
-        headerBarKey: 'language' as const
-      },
-      {
         key: 'showNprogress',
         label: t('setting.basics.list.progressBar'),
         type: 'switch' as const,
         handler: 'nprogress',
-        headerBarKey: null // 不依赖headerBar配置
-      },
-      {
-        key: 'colorWeak',
-        label: t('setting.basics.list.weakMode'),
-        type: 'switch' as const,
-        handler: 'colorWeak',
         headerBarKey: null // 不依赖headerBar配置
       },
       {

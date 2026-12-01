@@ -27,10 +27,6 @@ export const headerBarConfig: HeaderBarFeatureConfig = {
     enabled: false,
     description: '快速入口功能，提供常用应用和链接的快速访问'
   },
-  breadcrumb: {
-    enabled: true,
-    description: '面包屑导航，显示当前页面路径'
-  },
   globalSearch: {
     enabled: true,
     description: '全局搜索功能，支持快捷键 Ctrl+K 或 Cmd+K'
@@ -47,10 +43,6 @@ export const headerBarConfig: HeaderBarFeatureConfig = {
     // 交付界面不保留上游演示用的聊天入口
     enabled: false,
     description: '聊天功能，提供实时沟通'
-  },
-  language: {
-    enabled: true,
-    description: '多语言切换功能'
   },
   settings: {
     enabled: true,

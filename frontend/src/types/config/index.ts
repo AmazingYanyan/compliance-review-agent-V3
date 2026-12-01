@@ -192,8 +192,6 @@ export interface HeaderBarFeatureConfig {
   refreshButton: FeatureConfigItem
   /** 快速入口 */
   fastEnter: FeatureConfigItem
-  /** 面包屑导航 */
-  breadcrumb: FeatureConfigItem
   /** 全局搜索 */
   globalSearch: FeatureConfigItem
   /** 全屏功能 */
@@ -202,8 +200,6 @@ export interface HeaderBarFeatureConfig {
   notification: FeatureConfigItem
   /** 聊天功能 */
   chat: FeatureConfigItem
-  /** 多语言切换 */
-  language: FeatureConfigItem
   /** 设置面板 */
   settings: FeatureConfigItem
   /** 主题切换 */

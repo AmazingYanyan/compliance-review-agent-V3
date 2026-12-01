@@ -2,7 +2,14 @@
 
 > 工作规则见 `AGENTS.md`。读取优先级：HANDOFF.md → HANDOFF_CODE.md → docs/ADP_MAP.md → 源码；验收记录与阅读清单在 `TEST_TODO.md`，取舍见 `DECISIONS.md`。
 
-## 当前状态（独立审查修复 · codex/enterprise-review-ui）
+## 当前状态（独立新建任务页 · codex/enterprise-review-ui）
+
+- 「我的任务 → 新建任务」进入受保护的 `/tasks/new`。材料主体可选借款人、担保人、质押人，业务类型可选一般授信的简单、复杂、完整三档；材料可点击或拖入 PNG／PDF，已选文件通过清单移除。
+- 按 CP9 单页原型，「开始」校验信息及材料并反馈文件数。材料留在当前页面内存，这一步没有创建任务记录或接入后端上传、OCR。
+- 顶栏与设置面板已移除全局面包屑、语言切换及色弱模式；登录、注册和应用统一为简体中文。任务概览状态色独立于系统主题色，支持亮、暗主题。
+- 验收通过：`pnpm build`；Chrome 以生产产物验证保护路由、设置裁剪、主题色隔离、空表单、文件选择／拖拽／移除、无效格式、成功反馈、返回列表及 390px 窄屏。
+
+## 前一阶段（独立审查修复 · codex/enterprise-review-ui）
 
 - PDF 页数在页面绘制前同步给工作台。提前翻页会在页容器就绪后定位，缩放和适应宽度重新排版时保留当前页。初次加载或渲染失败时清空总页数并可重试。
 - 演示任务和筛选按后端识别的用户 ID 存入浏览器标签页的 sessionStorage。旧缓存没有归属，无从自动迁移。原型仍需后端任务权限控制、上传、OCR 和结论导出才能接入实际业务。
@@ -63,3 +70,10 @@
 ## 索引
 
 - 已读源码与调用关系：`HANDOFF_CODE.md`；验收记录 / 阅读清单 / 待办：`TEST_TODO.md`；取舍：`DECISIONS.md`；用法：`README.md`；上游结构：`docs/ADP_MAP.md`。
+
+## 独立新建任务页 · 阅读清单
+
+- 阶段一（15 个）：`frontend/src/views/dashboard/index.vue`、`frontend/src/views/index/style.scss`、`frontend/src/views/tasks/list/index.vue`、`frontend/src/views/tasks/list/modules/task-create-dialog.vue`、`frontend/src/router/routes/staticRoutes.ts`、`frontend/src/components/core/layouts/art-header-bar/index.vue`、`frontend/src/components/core/views/login/AuthTopBar.vue`、`frontend/src/hooks/core/useHeaderBar.ts`、`frontend/src/config/modules/headerBar.ts`、`frontend/src/locales/index.ts`、`frontend/src/App.vue`、`frontend/src/store/modules/user.ts`、`frontend/src/enums/appEnum.ts`、`frontend/src/components/core/layouts/art-breadcrumb/index.vue`、`frontend/src/types/import/components.d.ts`。定位首页颜色、任务路由和所有语言入口。
+- 阶段二（15 个）：`frontend/src/store/modules/setting.ts`、`frontend/src/config/setting.ts`、`frontend/src/types/store/index.ts`、`frontend/src/components/core/layouts/art-settings-panel/widget/BasicSettings.vue`、`frontend/src/components/core/layouts/art-settings-panel/widget/SettingActions.vue`、`frontend/src/components/core/layouts/art-settings-panel/composables/useSettingsConfig.ts`、`frontend/src/components/core/layouts/art-settings-panel/composables/useSettingsHandlers.ts`、`frontend/src/components/core/layouts/art-settings-panel/composables/useSettingsState.ts`、`frontend/src/components/core/layouts/art-settings-panel/composables/useSettingsPanel.ts`、`frontend/src/assets/styles/core/app.scss`、`frontend/src/locales/langs/zh.json`、`frontend/src/locales/langs/en.json`、`frontend/src/router/guards/afterEach.ts`、`frontend/src/utils/navigation/worktab.ts`、`frontend/src/mock/tasks.ts`。清理设置的导入导出、启动初始化、色弱样式，并核对新路由和表单反馈。
+- 阶段三（3 个）：`frontend/src/types/config/index.ts`、`frontend/src/components/core/layouts/art-work-tab/index.vue`、`frontend/index.html`。清理顶栏类型、标签页旧语言监听，并核对文档语言。
+- 阶段四（3 个）：`frontend/src/views/auth/login/index.vue`、`frontend/src/views/auth/register/index.vue`、`frontend/src/types/common/index.ts`，清理隐藏的语言变更监听与旧语言类型；新增 `frontend/src/views/tasks/create/index.vue`。

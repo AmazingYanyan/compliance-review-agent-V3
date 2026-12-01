@@ -473,3 +473,17 @@ ADP 地图差异：任务列表、核对工作台和模拟任务数据属于当�
   `VITE_LOCK_ENCRYPT_KEY` 已从前端运行时代码和配置移除。
 - `.gitignore`：`!/frontend/.env`、`!/frontend/.env.development`、`!/frontend/.env.production`
   三条放行规则使 Vite 公共配置随源码分发；`.env` / `.env.*` 仍全局忽略，`!.env.example` 放行样例。
+
+## 17. 独立新建任务页与设置精简
+
+- `frontend/src/views/dashboard/index.vue` 从模拟任务计算概览状态，任务图标的颜色在 scoped 样式定义；`frontend/src/views/index/style.scss` 持有布局的亮／暗审查状态色。
+- `frontend/src/views/tasks/list/index.vue` 原通过 TaskCreateDialog 创建记录；`frontend/src/views/tasks/list/modules/task-create-dialog.vue` 原上报企业名、客户类型。列表入口改走 `frontend/src/router/routes/staticRoutes.ts` 新增的受保护子路由，沿用 `activePath`。
+- `frontend/src/components/core/layouts/art-header-bar/index.vue` 与 `frontend/src/components/core/views/login/AuthTopBar.vue` 原渲染语言菜单并写用户偏好；`frontend/src/hooks/core/useHeaderBar.ts` 读取 `frontend/src/config/modules/headerBar.ts` 控制显隐。两处语言菜单和顶栏面包屑移除。
+- `frontend/src/locales/index.ts` 注册 i18n；`frontend/src/App.vue` 配置 Element Plus；`frontend/src/store/modules/user.ts` 原持久化 `LanguageEnum`；改为固定中文。保留中文文案查询接口。
+- `frontend/src/components/core/layouts/art-breadcrumb/index.vue` 原仅供顶栏；随入口删除，同步移除 `frontend/src/types/import/components.d.ts` 自动组件声明。路由已是本工程静态受保护配置，与上游动态布局不同。
+- 设置面板的 BasicSettings 从 useSettingsConfig 读取开关配置，由 useSettingsHandlers 分发操作给 setting store。SettingActions 的复制及重置使用同一组设置键。useSettingsPanel 初始化主题、盒子及其他布局偏好，useSettingsState 的菜单布局操作保留。涉及文件均位于 `frontend/src/components/core/layouts/art-settings-panel/`。
+- `frontend/src/config/setting.ts` 与 `frontend/src/store/modules/setting.ts` 原持有面包屑、语言和色弱设置；`frontend/src/types/store/index.ts` 提供对应类型。移除三个开关的配置链，`frontend/src/assets/styles/core/app.scss` 同步移除色弱滤镜和语言菜单样式。
+- 中文字典 `frontend/src/locales/langs/zh.json` 删除旧设置并增加新建任务标签。英文包 `frontend/src/locales/langs/en.json` 删除。 `frontend/src/mock/tasks.ts` 的既有任务读取和账号隔离仍供任务列表、工作台使用。
+- `frontend/src/types/config/index.ts` 约束顶栏功能键；`frontend/src/components/core/layouts/art-work-tab/index.vue` 原监听用户语言变化以重定位标签；`frontend/index.html` 声明文档为简体中文，为固定中文界面提供语言语义。
+- `frontend/src/views/auth/login/index.vue` 与 `frontend/src/views/auth/register/index.vue` 原监听动态语言变化重置表单，移除监听与键。`frontend/src/types/common/index.ts` 删除未使用的双语类型。
+- `frontend/src/views/tasks/create/index.vue` 暴露 TaskCreate 路由组件，通过 Element Plus 校验材料主体与业务类型，从原生文件选择或拖拽读取文件，支持移除。开始仅反馈校验结果，文件只存在于页面内存。

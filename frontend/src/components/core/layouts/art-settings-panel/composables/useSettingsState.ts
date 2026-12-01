@@ -7,16 +7,6 @@ import { MenuThemeEnum, MenuTypeEnum } from '@/enums/appEnum'
 export function useSettingsState() {
   const settingStore = useSettingStore()
 
-  // 色弱模式初始化
-  const initColorWeak = () => {
-    if (settingStore.colorWeak) {
-      const el = document.getElementsByTagName('html')[0]
-      setTimeout(() => {
-        el.classList.add('color-weak')
-      }, 100)
-    }
-  }
-
   // 菜单布局切换
   const switchMenuLayouts = (type: MenuTypeEnum) => {
     if (type === MenuTypeEnum.LEFT || type === MenuTypeEnum.TOP_LEFT) {
@@ -31,7 +21,6 @@ export function useSettingsState() {
 
   return {
     // 方法
-    initColorWeak,
     switchMenuLayouts
   }
 }

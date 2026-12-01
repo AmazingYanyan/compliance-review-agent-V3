@@ -38,47 +38,8 @@
   --tw-backdrop-sepia: ;
 }
 
-// 色弱模式
-.color-weak {
-  filter: invert(80%);
-  -webkit-filter: invert(80%);
-}
-
 #noop {
   display: none;
-}
-
-// 语言切换选中样式
-.langDropDownStyle {
-  // 选中项背景颜色
-  .is-selected {
-    background-color: var(--art-el-active-color) !important;
-  }
-
-  // 语言切换按钮菜单样式优化
-  .lang-btn-item {
-    .el-dropdown-menu__item {
-      padding-left: 13px !important;
-      padding-right: 6px !important;
-      margin-bottom: 3px !important;
-    }
-
-    &:last-child {
-      .el-dropdown-menu__item {
-        margin-bottom: 0 !important;
-      }
-    }
-
-    .menu-txt {
-      min-width: 60px;
-      display: block;
-    }
-
-    i {
-      font-size: 10px;
-      margin-left: 10px;
-    }
-  }
 }
 
 // 盒子默认边框

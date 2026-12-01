@@ -4,9 +4,9 @@
     <header class="task-list-heading">
       <div>
         <h1>我的任务</h1>
-        <p>查找审查任务、查看进度，或新建企业核对任务。</p>
+        <p>查找审查任务、查看进度，或准备新的审查材料。</p>
       </div>
-      <ElButton type="primary" :icon="Plus" class="task-list-create" @click="openCreateDialog">
+      <ElButton type="primary" :icon="Plus" class="task-list-create" @click="goCreateTask">
         新建任务
       </ElButton>
     </header>
@@ -74,13 +74,10 @@
       <div v-else class="task-empty">
         <ElEmpty :description="emptyDescription" :image-size="120">
           <ElButton v-if="hasFilter" type="primary" @click="handleReset">重置筛选</ElButton>
-          <ElButton v-else type="primary" @click="openCreateDialog">新建任务</ElButton>
+          <ElButton v-else type="primary" @click="goCreateTask">新建任务</ElButton>
         </ElEmpty>
       </div>
     </ElCard>
-
-    <!-- 新建任务 -->
-    <TaskCreateDialog v-model:visible="dialogVisible" @submit="handleCreate" />
   </div>
 </template>
 
@@ -91,19 +88,15 @@
   import {
     CUSTOMER_TYPE_TEXT,
     TASK_STATUS_TEXT,
-    createTask,
     formatTaskTime,
     getListQuery,
     listTasks,
-    matchTask,
     setListQuery,
-    type CustomerType,
     type ReviewTask,
     type TaskListQuery,
     type TaskStatus
   } from '@/mock/tasks'
   import TaskSearch from './modules/task-search.vue'
-  import TaskCreateDialog from './modules/task-create-dialog.vue'
 
   defineOptions({ name: 'TaskList' })
 
@@ -127,8 +120,6 @@
 
   /** 搜索表单（企业名称 + 任务状态） */
   const searchForm = ref<TaskListQuery>({ companyName: '', status: 'all' })
-  /** 新建任务弹窗可见性 */
-  const dialogVisible = ref(false)
 
   /** 当前列表数据 */
   const taskRows = ref<ReviewTask[]>([])
@@ -200,29 +191,8 @@
     refreshData()
   }
 
-  /**
-   * 打开新建任务弹窗
-   */
-  const openCreateDialog = () => {
-    dialogVisible.value = true
-  }
-
-  /**
-   * 新建任务
-   *
-   * 新任务为「待核对」；若当前筛选条件会把它隐藏，则同时清除企业名称与状态筛选。
-   */
-  const handleCreate = (payload: { companyName: string; customerType: CustomerType }) => {
-    const task = createTask(payload)
-    ElMessage.success('任务创建成功')
-
-    if (!matchTask(task, searchForm.value)) {
-      searchForm.value = { companyName: '', status: 'all' }
-      setListQuery(searchForm.value)
-      ElMessage.info('已清除筛选条件，可直接查看新任务')
-    }
-
-    refreshData()
+  const goCreateTask = () => {
+    router.push({ name: 'TaskCreate' })
   }
 
   /**

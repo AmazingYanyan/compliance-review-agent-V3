@@ -21,7 +21,6 @@ export function useSettingsPanel() {
   // Composables
   const { openFestival, cleanup } = useCeremony()
   const { setSystemTheme, setSystemAutoTheme } = useTheme()
-  const { initColorWeak } = useSettingsState()
   const { domOperations } = useSettingsHandlers()
 
   // 响应式状态
@@ -197,7 +196,6 @@ export function useSettingsPanel() {
       mittBus.on('openSetting', openSetting)
       themeHandlers.initSystemColor()
       themeCleanup = themeHandlers.listenerSystemTheme()
-      initColorWeak()
 
       // 设置盒子模式
       const boxMode = settingStore.boxBorderMode ? 'border-mode' : 'shadow-mode'

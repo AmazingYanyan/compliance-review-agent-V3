@@ -64,6 +64,12 @@ export const staticRoutes: AppRouteRecordRaw[] = [
         }
       },
       {
+        path: 'new',
+        name: 'TaskCreate',
+        component: () => import('@views/tasks/create/index.vue'),
+        meta: { title: 'menus.tasks.create.title', activePath: TASK_PATH }
+      },
+      {
         path: ':taskId/workbench',
         name: 'TaskWorkbench',
         component: () => import('@views/tasks/workbench/index.vue'),

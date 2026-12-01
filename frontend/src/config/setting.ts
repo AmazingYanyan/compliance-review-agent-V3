@@ -49,12 +49,8 @@ export const SETTING_DEFAULT_CONFIG = {
   showFastEnter: true,
   /** 是否显示刷新按钮 */
   showRefreshButton: true,
-  /** 是否显示面包屑 */
-  showCrumbs: true,
   /** 是否显示工作台标签 */
   showWorkTab: true,
-  /** 是否显示语言切换 */
-  showLanguage: true,
   /** 是否显示进度条 */
   showNprogress: false,
   /** 是否显示设置引导（交付界面不保留上游演示用的引导浮层） */
@@ -67,8 +63,6 @@ export const SETTING_DEFAULT_CONFIG = {
   autoClose: false,
   /** 是否唯一展开 */
   uniqueOpened: true,
-  /** 是否色弱模式 */
-  colorWeak: false,
   /** 是否刷新 */
   refresh: false,
   /** 是否加载节日烟花 */

@@ -10,16 +10,6 @@ export function useSettingsHandlers() {
 
   // DOM 操作相关
   const domOperations = {
-    // 设置HTML类名
-    setHtmlClass: (className: string, add: boolean) => {
-      const el = document.getElementsByTagName('html')[0]
-      if (add) {
-        el.classList.add(className)
-      } else {
-        el.classList.remove(className)
-      }
-    },
-
     // 设置根元素属性
     setRootAttribute: (attribute: string, value: string) => {
       const el = document.documentElement
@@ -75,22 +65,8 @@ export function useSettingsHandlers() {
     // 显示刷新按钮
     refreshButton: createToggleHandler(() => settingStore.setShowRefreshButton()),
 
-    // 显示面包屑
-    crumbs: createToggleHandler(() => settingStore.setCrumbs()),
-
-    // 显示语言切换
-    language: createToggleHandler(() => settingStore.setLanguage()),
-
     // 显示进度条
     nprogress: createToggleHandler(() => settingStore.setNprogress()),
-
-    // 色弱模式
-    colorWeak: createToggleHandler(
-      () => settingStore.setColorWeak(),
-      () => {
-        domOperations.setHtmlClass('color-weak', settingStore.colorWeak)
-      }
-    ),
 
     // 水印显示
     watermark: createToggleHandler(() =>
