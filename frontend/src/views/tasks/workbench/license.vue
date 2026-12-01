@@ -76,25 +76,27 @@
         class="license-card license-checks"
         aria-labelledby="checks-title"
       >
-        <div class="license-card-heading">
-          <div><h2 id="checks-title">字段核对</h2><p>对照原图，逐项确认识别结果。</p></div>
-          <button
-            v-if="imageUrl"
-            class="license-button license-mobile-source"
-            type="button"
-            @click="imageOpen = true"
-            >查看原图</button
-          >
-          <span class="license-progress"
-            ><strong>{{ task.reviewedCount }}</strong> / {{ LICENSE_FIELDS.length }} 已核对</span
-          >
+        <div class="license-review-sticky">
+          <div class="license-card-heading">
+            <div><h2 id="checks-title">字段核对</h2><p>对照原图，逐项确认识别结果。</p></div>
+            <button
+              v-if="imageUrl"
+              class="license-button license-mobile-source"
+              type="button"
+              @click="imageOpen = true"
+              >查看原图</button
+            >
+            <span class="license-progress"
+              ><strong>{{ task.reviewedCount }}</strong> / {{ LICENSE_FIELDS.length }} 已核对</span
+            >
+          </div>
+          <progress
+            class="license-progress-bar"
+            :value="task.reviewedCount"
+            :max="LICENSE_FIELDS.length"
+            aria-label="字段核对进度"
+          />
         </div>
-        <progress
-          class="license-progress-bar"
-          :value="task.reviewedCount"
-          :max="LICENSE_FIELDS.length"
-          aria-label="字段核对进度"
-        />
         <div class="license-field-overview">
           <h3>全部核对项</h3>
           <nav class="license-fields" aria-label="选择核对字段">
@@ -104,6 +106,7 @@
               type="button"
               :class="{ 'is-selected': selected === field.key }"
               :aria-pressed="selected === field.key"
+              :data-decision="task.decisions[field.key]?.action"
               :disabled="busy"
               @click="navigateToField(field.key)"
             >
@@ -234,13 +237,38 @@
       </section>
     </div>
 
-    <ElDialog v-model="imageOpen" title="营业执照原图" width="min(90vw, 940px)" append-to-body>
-      <img
-        v-if="imageUrl"
-        class="license-dialog-image"
-        :src="imageUrl"
-        alt="营业执照原图放大预览"
-      />
+    <ElDialog
+      v-model="imageOpen"
+      class="license-image-dialog"
+      width="min(94vw, 980px)"
+      top="5vh"
+      :show-close="false"
+      append-to-body
+      destroy-on-close
+    >
+      <template #header="{ close, titleId }">
+        <div class="license-dialog-header">
+          <span class="license-dialog-icon" aria-hidden="true"
+            ><ElIcon><Picture /></ElIcon
+          ></span>
+          <div class="license-dialog-meta">
+            <h2 :id="titleId">营业执照原图</h2>
+            <p>PNG · 第 1 页，共 1 页</p>
+          </div>
+          <button class="license-dialog-close" type="button" @click="close">
+            <ElIcon aria-hidden="true"><Close /></ElIcon>
+            关闭
+          </button>
+        </div>
+      </template>
+      <div class="license-dialog-stage" tabindex="0" aria-label="可滚动的原图预览">
+        <img
+          v-if="imageUrl"
+          class="license-dialog-image"
+          :src="imageUrl"
+          alt="营业执照原图放大预览"
+        />
+      </div>
     </ElDialog>
   </div>
 </template>
@@ -253,6 +281,7 @@
     Close,
     Document,
     FullScreen,
+    Picture,
     Warning,
     ZoomIn
   } from '@element-plus/icons-vue'
@@ -582,14 +611,15 @@
   .license-checks {
     overflow-y: auto;
     overscroll-behavior-y: contain;
-    scroll-padding-top: 78px;
+    scroll-padding-top: 95px;
     scrollbar-gutter: stable;
   }
 
-  .license-checks > .license-card-heading {
+  .license-review-sticky {
     position: sticky;
     top: 0;
     z-index: 1;
+    padding-bottom: 10px;
     background: var(--review-surface);
   }
 
@@ -640,6 +670,123 @@
     }
   }
 
+  :global(.license-image-dialog) {
+    --el-dialog-padding-primary: 14px;
+
+    border-radius: 17px !important;
+  }
+
+  :global(.license-image-dialog .el-dialog__header) {
+    padding-bottom: 10px;
+  }
+
+  :global(.license-image-dialog .el-dialog__body) {
+    padding-block: 0 !important;
+  }
+
+  .license-dialog-header,
+  .license-dialog-stage {
+    background: var(--el-fill-color-light);
+    border: 1px solid var(--el-border-color-light);
+    border-radius: 12px;
+  }
+
+  .license-dialog-header {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 12px;
+  }
+
+  .license-dialog-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    font-size: 18px;
+    color: var(--el-text-color-primary);
+    background: var(--el-bg-color);
+    border-radius: 9px;
+  }
+
+  .license-dialog-meta {
+    flex: 1;
+    min-width: 0;
+
+    h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--el-text-color-primary);
+    }
+
+    p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--el-text-color-secondary);
+    }
+  }
+
+  .license-dialog-close {
+    display: inline-flex;
+    flex: none;
+    gap: 5px;
+    align-items: center;
+    min-height: 38px;
+    padding: 5px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+    cursor: pointer;
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color);
+    border-radius: 8px;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease;
+
+    &:hover {
+      background: var(--el-fill-color);
+      border-color: var(--el-text-color-secondary);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--el-text-color-primary);
+      outline-offset: 2px;
+    }
+  }
+
+  .license-dialog-stage {
+    max-height: calc(90dvh - 105px);
+    padding: 10px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    animation: preview-in 190ms ease-out both;
+  }
+
+  @keyframes preview-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .license-dialog-stage {
+      animation: none;
+    }
+
+    .license-dialog-close {
+      transition: none;
+    }
+  }
+
   .license-dialog-image {
     display: block;
     width: 100%;
@@ -662,7 +809,7 @@
     display: block;
     width: calc(100% - 32px);
     height: 5px;
-    margin: 0 16px 12px;
+    margin: 0 16px;
     overflow: hidden;
     appearance: none;
     accent-color: var(--review-accent);
@@ -715,6 +862,15 @@
       &.is-selected {
         background: var(--review-soft);
         border-color: var(--review-accent);
+      }
+
+      &[data-decision='reject'] {
+        background: var(--reject-bg);
+        border-color: var(--reject-line);
+      }
+
+      &.is-selected[data-decision='reject'] {
+        border-color: var(--reject-ink);
       }
     }
   }
@@ -811,10 +967,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     max-width: 320px;
-
-    .license-button--reject {
-      grid-column: 2;
-    }
 
     .is-selected:hover .license-choice-label,
     .is-selected:focus-visible .license-choice-label,
@@ -979,7 +1131,7 @@
       grid-row: 1;
     }
 
-    .license-checks > .license-card-heading {
+    .license-review-sticky {
       position: static;
     }
 

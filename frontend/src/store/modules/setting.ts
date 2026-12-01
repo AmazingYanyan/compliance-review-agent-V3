@@ -54,6 +54,8 @@ export const useSettingStore = defineStore(
     const menuOpenWidth = ref(SETTING_DEFAULT_CONFIG.menuOpenWidth)
     /** 菜单是否展开 */
     const menuOpen = ref(SETTING_DEFAULT_CONFIG.menuOpen)
+    const reviewSidebarOpen = ref<boolean | null>(null)
+    const effectiveMenuOpen = computed(() => reviewSidebarOpen.value ?? menuOpen.value)
     /** 双菜单是否显示文本 */
     const dualMenuShowText = ref(SETTING_DEFAULT_CONFIG.dualMenuShowText)
 
@@ -297,7 +299,15 @@ export const useSettingStore = defineStore(
      * @param open 是否展开
      */
     const setMenuOpen = (open: boolean) => {
-      menuOpen.value = open
+      if (reviewSidebarOpen.value !== null) {
+        reviewSidebarOpen.value = open
+      } else {
+        menuOpen.value = open
+      }
+    }
+
+    const applyReviewSidebar = (collapse: boolean) => {
+      reviewSidebarOpen.value = collapse ? false : null
     }
 
     /**
@@ -367,6 +377,8 @@ export const useSettingStore = defineStore(
       pageTransition,
       tabStyle,
       menuOpen,
+      reviewSidebarOpen,
+      effectiveMenuOpen,
       refresh,
       watermarkVisible,
       customRadius,
@@ -399,6 +411,7 @@ export const useSettingStore = defineStore(
       setPageTransition,
       setTabStyle,
       setMenuOpen,
+      applyReviewSidebar,
       reload,
       setWatermarkVisible,
       setCustomRadius,
@@ -411,7 +424,8 @@ export const useSettingStore = defineStore(
   {
     persist: {
       key: 'setting',
-      storage: localStorage
+      storage: localStorage,
+      omit: ['reviewSidebarOpen']
     }
   }
 )

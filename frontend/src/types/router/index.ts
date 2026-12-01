@@ -58,6 +58,8 @@ export interface RouteMeta extends Record<string | number | symbol, unknown> {
   fixedTab?: boolean
   /** 激活菜单路径 */
   activePath?: string
+  /** 进入核对工作区时临时折叠侧栏 */
+  collapseSidebar?: boolean
   /** 是否为全屏页面 */
   isFullPage?: boolean
   /** 是否为权限按钮行 */

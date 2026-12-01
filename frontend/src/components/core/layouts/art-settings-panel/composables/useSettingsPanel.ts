@@ -93,7 +93,7 @@ export function useSettingsPanel() {
     // 使用 watch 监听断点变化，性能更优
     const stopWatch = watch(
       isMobile,
-      (mobile: boolean) => {
+      (mobile: boolean, wasMobile) => {
         if (mobile) {
           // 切换到移动端布局
           if (!hasChangedMenu.value) {
@@ -117,7 +117,9 @@ export function useSettingsPanel() {
             hasChangedMenu.value = false
           }
 
-          settingStore.setMenuOpen(true)
+          if (wasMobile && settingStore.reviewSidebarOpen === null) {
+            settingStore.setMenuOpen(true)
+          }
         }
       },
       { immediate: true }

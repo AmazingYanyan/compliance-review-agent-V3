@@ -31,7 +31,13 @@
           v-if="isLeftMenu && shouldShowMenuButton"
           icon="ri:menu-2-fill"
           class="ml-3 max-sm:ml-[7px]"
+          role="button"
+          tabindex="0"
+          :aria-label="menuOpen ? '折叠侧栏' : '展开侧栏'"
+          :aria-expanded="menuOpen"
           @click="visibleMenu"
+          @keydown.enter.prevent="visibleMenu"
+          @keydown.space.prevent="visibleMenu"
         />
 
         <!-- 刷新按钮 -->
@@ -179,8 +185,14 @@
     fastEnterMinWidth: headerBarFastEnterMinWidth
   } = useHeaderBar()
 
-  const { menuOpen, systemThemeColor, showSettingGuide, menuType, isDark, tabStyle } =
-    storeToRefs(settingStore)
+  const {
+    effectiveMenuOpen: menuOpen,
+    systemThemeColor,
+    showSettingGuide,
+    menuType,
+    isDark,
+    tabStyle
+  } = storeToRefs(settingStore)
 
   const { menuList } = storeToRefs(menuStore)
 

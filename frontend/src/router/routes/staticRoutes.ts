@@ -79,7 +79,8 @@ export const staticRoutes: AppRouteRecordRaw[] = [
         meta: {
           title: '营业执照核对',
           icon: 'ri:task-line',
-          activePath: REVIEW_WORKBENCH_PATH
+          activePath: REVIEW_WORKBENCH_PATH,
+          collapseSidebar: true
         }
       },
       {
@@ -89,7 +90,8 @@ export const staticRoutes: AppRouteRecordRaw[] = [
         meta: {
           title: 'menus.tasks.workbench.title',
           icon: 'ri:task-line',
-          activePath: REVIEW_WORKBENCH_PATH
+          activePath: REVIEW_WORKBENCH_PATH,
+          collapseSidebar: true
         }
       }
     ]
@@ -102,7 +104,7 @@ export const staticRoutes: AppRouteRecordRaw[] = [
         path: '',
         name: 'ReviewWorkbenchEntry',
         component: () => import('@views/tasks/workbench/entry.vue'),
-        meta: { title: 'menus.tasks.workbench.title', icon: 'ri:task-line' }
+        meta: { title: 'menus.tasks.workbench.title', icon: 'ri:task-line', collapseSidebar: true }
       }
     ]
   },

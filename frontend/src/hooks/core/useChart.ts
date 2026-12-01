@@ -86,7 +86,7 @@ export function useChart(options: UseChartOptions = {}) {
   const { initOptions, initDelay = 0, threshold = 0.1, autoTheme = true } = options
 
   const settingStore = useSettingStore()
-  const { isDark, menuOpen, menuType } = storeToRefs(settingStore)
+  const { isDark, effectiveMenuOpen: menuOpen, menuType } = storeToRefs(settingStore)
 
   const chartRef = ref<HTMLElement>()
   let chart: echarts.ECharts | null = null
