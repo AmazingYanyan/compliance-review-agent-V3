@@ -504,6 +504,7 @@
 
   .license-header {
     margin: 0 0 15px;
+    transition: padding var(--review-mode-duration) var(--review-mode-easing);
 
     h1 {
       margin: 7px 0 2px;
@@ -597,6 +598,9 @@
     top: var(--license-panel-top);
     height: var(--license-panel-height);
     min-height: 0;
+    transition:
+      top var(--review-mode-duration) var(--review-mode-easing),
+      height var(--review-mode-duration) var(--review-mode-easing);
   }
 
   .license-source {
@@ -858,19 +862,27 @@
       background: var(--review-surface);
       border: 1px solid var(--review-line);
       border-radius: 7px;
+      transition:
+        background-color 150ms ease,
+        border-color 150ms ease;
 
-      &.is-selected {
-        background: var(--review-soft);
-        border-color: var(--review-accent);
+      --field-highlight-bg: var(--review-active-bg);
+      --field-highlight-line: var(--review-active-ink);
+
+      &[data-decision='accept'] {
+        --field-highlight-bg: var(--review-soft);
+        --field-highlight-line: var(--review-accent);
       }
 
       &[data-decision='reject'] {
-        background: var(--reject-bg);
-        border-color: var(--reject-line);
+        --field-highlight-bg: var(--reject-bg);
+        --field-highlight-line: var(--reject-ink);
       }
 
-      &.is-selected[data-decision='reject'] {
-        border-color: var(--reject-ink);
+      &.is-selected,
+      &:hover:enabled {
+        background: var(--field-highlight-bg);
+        border-color: var(--field-highlight-line);
       }
     }
   }
@@ -1103,6 +1115,15 @@
     min-height: 44px;
     padding-inline: 16px;
     font-size: 14px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .license-header,
+    .license-source,
+    .license-checks,
+    .license-fields button {
+      transition: none;
+    }
   }
 
   @media (width <= 1080px) {
