@@ -1,8 +1,24 @@
 .app-layout {
+  --review-canvas: #f3f6fa;
+  --review-surface: #fff;
+  --review-line: #dfe7ef;
+  --review-ink: #172b40;
+  --review-muted: #53677d;
+  --review-accent: #0c6b60;
+  --review-soft: #e2f3ef;
+  --review-pending-ink: #8a4c06;
+  --review-pending-bg: #fff0d7;
+  --review-active-ink: #255ca1;
+  --review-active-bg: #e7efff;
   display: flex;
   width: 100%;
   min-height: 100vh;
-  background: var(--default-bg-color);
+  background: var(--review-canvas);
+
+  :deep(a:focus-visible) {
+    outline: 2px solid var(--review-accent);
+    outline-offset: 2px;
+  }
 
   #app-sidebar {
     flex-shrink: 0;
@@ -22,6 +38,11 @@
       z-index: 50;
       flex-shrink: 0;
       width: 100%;
+
+      > :deep(.review-header) {
+        background: var(--review-surface);
+        box-shadow: inset 0 -1px var(--review-line);
+      }
     }
 
     #app-content {
@@ -89,5 +110,65 @@
         }
       }
     }
+  }
+}
+
+:global(html.dark .app-layout) {
+  --review-canvas: #121923;
+  --review-surface: #192330;
+  --review-line: #2c3a4a;
+  --review-ink: #edf3f9;
+  --review-muted: #aabbd0;
+  --review-accent: #8edccb;
+  --review-soft: #203b3c;
+  --review-pending-ink: #f1cb8e;
+  --review-pending-bg: #47331e;
+  --review-active-ink: #b2d0ff;
+  --review-active-bg: #243b59;
+}
+
+.app-layout :deep(.review-data-label) {
+  padding: 4px 8px;
+  border: 1px solid var(--review-line);
+  border-radius: 5px;
+  color: var(--review-muted);
+  background: var(--review-surface);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.app-layout :deep(.review-status) {
+  --status-text: var(--review-accent);
+  --status-bg: var(--review-soft);
+
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 20px;
+  color: var(--status-text);
+  background: var(--status-bg);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+
+  &::before {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    content: '';
+  }
+
+  &[data-status='pending'] {
+    --status-text: var(--review-pending-ink);
+    --status-bg: var(--review-pending-bg);
+  }
+
+  &[data-status='in_review'] {
+    --status-text: var(--review-active-ink);
+    --status-bg: var(--review-active-bg);
   }
 }

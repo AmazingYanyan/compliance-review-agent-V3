@@ -2,7 +2,15 @@
 
 > 工作规则见 `AGENTS.md`。读取优先级：HANDOFF.md → HANDOFF_CODE.md → docs/ADP_MAP.md → 源码；验收记录与阅读清单在 `TEST_TODO.md`，取舍见 `DECISIONS.md`。
 
-## 当前状态（CP8.2 · 压缩核对工作台布局 + 真实 PDF 预览）
+## 当前状态（企业级前端改版 · codex/enterprise-review-ui）
+
+- 首页基于现有模拟任务展示四项状态计数和最近四条任务，可直达任务列表及材料核对工作台。首页文案有中英文。
+- 任务列表新增页头、醒目的新建入口、结果计数和状态标记。手机端在企业名称下直接显示状态，表格横向滚动可查看其余列。
+- 核对页统一任务摘要、材料标签和原件／识别文字区域。桌面为双栏，窄屏为上下布局。PDF 缩放、切材料和卸载时会取消过期渲染，适应宽度会随容器变化更新。
+- 视觉采用深海军蓝和青绿强调色，工作区支持浅色和深色。当前仍使用浏览器会话内的模拟任务数据。
+- 验收通过：`pnpm build`（含类型检查）；Chrome 通过本地同源代理测试实际生产产物，在 1440px 和 390px 核对首页、列表及材料页，验证筛选恢复、新建任务后首页计数、PDF 翻页与缩放、快速切换材料、OCR 预览及容器宽度变化。
+
+## 前一阶段（CP8.2 · 压缩核对工作台布局 + 真实 PDF 预览）
 
 - 已交付：认证后端（注册 / 登录 / 会话恢复 / 退出）、ADP 原生主布局、「我的任务」前端原型、工作台材料 OCR 预览区、**压缩后的核对工作台 + 真实 PDF 预览**。
 - 路由：`/dashboard`、`/tasks`（`TaskList`）、`/tasks/:taskId/workbench`（`TaskWorkbench`），均在 AppLayout 内且受保护；工作台靠 `meta.activePath='/tasks'` 保持侧栏高亮；面包屑为「我的任务 / 核对工作台」。
@@ -48,3 +56,10 @@
 ## 索引
 
 - 已读源码与调用关系：`HANDOFF_CODE.md`；验收记录 / 阅读清单 / 待办：`TEST_TODO.md`；取舍：`DECISIONS.md`；用法：`README.md`；上游结构：`docs/ADP_MAP.md`。
+
+## 企业级前端优化 · 阅读清单
+
+- 第一阶段（定位页面结构与视觉入口，10 个文件）：`frontend/src/views/index/index.vue`、`frontend/src/views/index/style.scss`、`frontend/src/views/dashboard/index.vue`、`frontend/src/views/tasks/list/index.vue`、`frontend/src/views/tasks/list/modules/task-search.vue`、`frontend/src/views/tasks/workbench/index.vue`（模板和样式）、`frontend/src/mock/tasks.ts`（类型与公开接口）、`frontend/src/components/core/layouts/art-menus/art-sidebar-menu/index.vue`（模板）、`frontend/src/components/core/layouts/art-menus/art-sidebar-menu/style.scss`、`frontend/vite.config.ts`（本地验收端口与代理）。
+- 第二阶段（核查表格工具栏、筛选、页面与顶栏集成，6 个文件）：`frontend/src/components/core/tables/art-table-header/index.vue`、`frontend/src/components/core/forms/art-search-bar/index.vue`、`frontend/src/components/core/layouts/art-page-content/index.vue`、`frontend/src/components/core/layouts/art-header-bar/index.vue`、`frontend/src/locales/langs/zh.json`、`frontend/src/locales/langs/en.json`。需要确认全屏工具依赖、窄屏筛选、顶栏的主题切换和工作台文案的语言行为。
+- 第三阶段（1 个文件）：浏览器在 PDF 放大后立即切换材料时捕获到 `RenderingCancelledException`，需读取 `frontend/src/components/business/pdf-viewer/index.vue` 的渲染任务取消与卸载逻辑。
+- 第四阶段（2 个文件）：核对列表升高行距是否兼容表格密度和全屏功能，只读 `frontend/src/components/core/tables/art-table/index.vue` 的密度与样式段和 `frontend/src/assets/styles/core/app.scss` 的表格卡片样式。

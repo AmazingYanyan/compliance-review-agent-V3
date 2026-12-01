@@ -148,18 +148,29 @@
     line-height: 60px;
     cursor: pointer;
 
-    .logo {
-      margin-left: 22px;
+    .review-brand-mark {
+      display: grid;
+      flex: none;
+      width: 34px;
+      height: 34px;
+      margin-left: 14px;
+      place-items: center;
+      border-radius: 9px;
+      background: linear-gradient(145deg, #0c7069, #11455a);
+      color: #e6fff7;
+      font-size: 20px;
     }
 
     p {
       position: absolute;
       top: 0;
       bottom: 0;
-      left: 58px;
+      left: 48px;
       box-sizing: border-box;
-      margin-left: 10px;
-      font-size: 18px;
+      margin-left: 9px;
+      font-size: 15px;
+      font-weight: 700;
+      white-space: nowrap;
 
       &.is-dual-menu-name {
         left: 25px;
@@ -205,7 +216,7 @@
 
     // 折叠状态下的header样式
     .menu-left-close .header {
-      .logo {
+      .review-brand-mark {
         display: none;
       }
 

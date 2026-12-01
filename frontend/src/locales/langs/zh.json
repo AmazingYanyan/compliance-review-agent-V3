@@ -179,7 +179,25 @@
   },
   "dashboard": {
     "title": "工作台",
-    "subtitle": "合规审查任务在这里统一受理、审查与留痕。"
+    "subtitle": "查看任务进度，在核对工作台比对材料原件和识别文字。",
+    "product": "合规审查智能体",
+    "openTasks": "进入任务列表",
+    "overview": "任务概览",
+    "sampleData": "模拟数据",
+    "recentTasks": "最近任务",
+    "viewAll": "查看全部",
+    "allTasks": "全部任务",
+    "empty": "暂无审查任务",
+    "status": {
+      "pending": "待核对",
+      "in_review": "核对中",
+      "completed": "已完成"
+    },
+    "customerType": {
+      "general": "一般",
+      "small": "小微",
+      "tech": "科创"
+    }
   },
   "forgetPassword": {
     "title": "忘记密码？",

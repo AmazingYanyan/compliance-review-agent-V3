@@ -179,7 +179,25 @@
   },
   "dashboard": {
     "title": "Workbench",
-    "subtitle": "Compliance review tasks are received, reviewed and traced here."
+    "subtitle": "Track review progress and compare source documents with recognized text.",
+    "product": "Compliance Review Agent",
+    "openTasks": "Open task list",
+    "overview": "Task overview",
+    "sampleData": "Sample data",
+    "recentTasks": "Recent tasks",
+    "viewAll": "View all",
+    "allTasks": "All tasks",
+    "empty": "No review tasks yet",
+    "status": {
+      "pending": "Pending review",
+      "in_review": "In review",
+      "completed": "Completed"
+    },
+    "customerType": {
+      "general": "General",
+      "small": "Small business",
+      "tech": "Technology"
+    }
   },
   "forgetPassword": {
     "title": "Forgot password?",
