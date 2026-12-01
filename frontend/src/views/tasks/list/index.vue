@@ -1,56 +1,71 @@
 <!-- 我的任务列表 -->
 <template>
-  <div class="task-list-page art-full-height">
-    <!-- 搜索栏 -->
-    <TaskSearch v-model="searchForm" @search="handleSearch" @reset="handleReset" />
+  <div class="task-list-page">
+    <header class="task-list-heading">
+      <div>
+        <h1>我的任务</h1>
+        <p>查找审查任务、查看进度，或新建企业核对任务。</p>
+      </div>
+      <ElButton type="primary" :icon="Plus" class="task-list-create" @click="openCreateDialog">
+        新建任务
+      </ElButton>
+    </header>
 
-    <ElCard class="art-table-card">
-      <!-- 表格工具栏 -->
+    <div class="task-list-filter" aria-label="任务筛选">
+      <TaskSearch v-model="searchForm" @search="handleSearch" @reset="handleReset" />
+    </div>
+
+    <ElCard class="task-list-results" shadow="never">
       <ArtTableHeader v-model:columns="columnChecks" @refresh="refreshData">
         <template #left>
-          <ElSpace wrap>
-            <ElButton type="primary" @click="openCreateDialog" v-ripple>
-              <ElIcon>
-                <Plus />
-              </ElIcon>
-              新建任务
-            </ElButton>
-            <ElTag type="info" effect="plain">当前为模拟数据</ElTag>
-          </ElSpace>
+          <div class="task-list-results__title">
+            <h2>任务列表</h2>
+            <span class="task-list-count" role="status">{{ taskRows.length }} 项</span>
+            <span class="review-data-label">模拟数据</span>
+          </div>
         </template>
       </ArtTableHeader>
 
       <!-- 任务表格 -->
-      <ArtTable
-        v-if="taskRows.length"
-        :data="taskRows"
-        :columns="columns"
-        row-key="id"
-      >
+      <ArtTable v-if="taskRows.length" :data="taskRows" :columns="columns" row-key="id">
         <!-- 企业名称 -->
         <template #companyName="{ row }">
           <div class="task-company">
-            <span class="task-company__name">{{ row.companyName }}</span>
-            <span class="task-company__id">任务编号：{{ row.id }}</span>
+            <span class="task-company__icon"
+              ><ElIcon aria-hidden="true"><OfficeBuilding /></ElIcon
+            ></span>
+            <div class="task-company__details">
+              <RouterLink
+                class="task-company__name"
+                :to="{ name: 'TaskWorkbench', params: { taskId: row.id } }"
+              >
+                {{ row.companyName }}
+              </RouterLink>
+              <span class="task-company__id">{{ row.id }}</span>
+              <div class="task-company__status">
+                <span class="review-status" :data-status="row.status">{{
+                  getStatusText(row)
+                }}</span>
+              </div>
+            </div>
           </div>
         </template>
 
         <!-- 客户类型 -->
         <template #customerType="{ row }">
-          <ElTag effect="plain">{{ getCustomerTypeText(row) }}</ElTag>
+          {{ getCustomerTypeText(row) }}
         </template>
 
         <!-- 任务状态 -->
         <template #status="{ row }">
-          <ElTag :type="getStatusTagType(row)" effect="light">
-            {{ getStatusText(row) }}
-          </ElTag>
+          <span class="review-status" :data-status="row.status">{{ getStatusText(row) }}</span>
         </template>
 
         <!-- 操作 -->
         <template #operation="{ row }">
-          <ElButton type="primary" link @click="goWorkbench(row)" v-ripple>
+          <ElButton type="primary" link class="task-row-action" @click="goWorkbench(row)" v-ripple>
             {{ getActionText(row) }}
+            <ElIcon class="task-row-arrow" aria-hidden="true"><ArrowRight /></ElIcon>
           </ElButton>
         </template>
       </ArtTable>
@@ -70,11 +85,10 @@
 </template>
 
 <script setup lang="ts">
-  import { Plus } from '@element-plus/icons-vue'
+  import { ArrowRight, OfficeBuilding, Plus } from '@element-plus/icons-vue'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import {
     CUSTOMER_TYPE_TEXT,
-    TASK_STATUS_TAG,
     TASK_STATUS_TEXT,
     createTask,
     formatTaskTime,
@@ -105,9 +119,6 @@
   /** 任务状态文案 */
   const getStatusText = (row: ReviewTask) => TASK_STATUS_TEXT[row.status]
 
-  /** 任务状态标签色 */
-  const getStatusTagType = (row: ReviewTask) => TASK_STATUS_TAG[row.status]
-
   /** 列表主操作文案 */
   const getActionText = (row: ReviewTask) => STATUS_ACTION_TEXT[row.status]
 
@@ -127,9 +138,7 @@
   )
 
   /** 空状态文案 */
-  const emptyDescription = computed(() =>
-    hasFilter.value ? '未找到符合条件的任务' : '暂无任务'
-  )
+  const emptyDescription = computed(() => (hasFilter.value ? '未找到符合条件的任务' : '暂无任务'))
 
   const { columns, columnChecks } = useTableColumns(() => [
     {
@@ -230,27 +239,199 @@
 </script>
 
 <style lang="scss" scoped>
+  .task-list-page {
+    display: grid;
+    align-content: start;
+    gap: 18px;
+    max-width: 1360px;
+    margin-inline: auto;
+    padding: 14px 0 24px;
+    color: var(--review-ink);
+  }
+
+  .task-list-page.el-full-screen {
+    max-width: none;
+    padding: 18px;
+    background: var(--review-canvas);
+  }
+
+  .task-list-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+
+    h1 {
+      font-size: clamp(23px, 3vw, 31px);
+      font-weight: 700;
+      line-height: 1.25;
+    }
+
+    p {
+      margin-top: 7px;
+      color: var(--review-muted);
+      font-size: 13px;
+      line-height: 1.65;
+    }
+  }
+
+  .task-list-create {
+    --el-button-bg-color: #0c6b60;
+    --el-button-border-color: #0c6b60;
+    --el-button-hover-bg-color: #115b54;
+    --el-button-hover-border-color: #115b54;
+    --el-button-active-bg-color: #09453f;
+    --el-button-active-border-color: #09453f;
+
+    min-height: 38px;
+    border-radius: 8px;
+    font-weight: 600;
+  }
+
+  .task-list-filter,
+  .task-list-results {
+    min-width: 0;
+    border: 1px solid var(--review-line);
+    border-radius: 13px;
+    background: var(--review-surface);
+  }
+
+  .task-list-filter :deep(.art-search-bar) {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .task-list-results {
+    :deep(.el-card__body) {
+      padding: 16px 18px 8px;
+    }
+
+    :deep(.el-table) {
+      --el-table-header-bg-color: var(--review-canvas);
+      --el-table-tr-bg-color: var(--review-surface);
+      --el-table-row-hover-bg-color: var(--review-canvas);
+      --el-table-border-color: var(--review-line);
+      --el-table-text-color: var(--review-muted);
+      --el-table-header-text-color: var(--review-muted);
+    }
+
+    :deep(.el-table--default .el-table__cell) {
+      padding: 10px 0;
+    }
+
+    :deep(.el-table--small .task-company__icon) {
+      width: 28px;
+      height: 28px;
+    }
+  }
+
+  .task-list-results__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 9px;
+
+    h2 {
+      font-size: 16px;
+      font-weight: 700;
+    }
+  }
+
+  .task-list-count {
+    color: var(--review-muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
   .task-company {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .task-company__icon {
+    display: grid;
+    flex: none;
+    width: 35px;
+    height: 35px;
+    place-items: center;
+    border-radius: 9px;
+    background: var(--review-soft);
+    color: var(--review-accent);
+    font-size: 17px;
+  }
+
+  .task-company__details {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
   }
 
   .task-company__name {
+    color: var(--review-ink);
     font-size: 14px;
-    font-weight: 500;
-    color: var(--art-gray-900);
+    font-weight: 600;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+
+    &:hover {
+      color: var(--review-accent);
+      text-decoration: underline;
+    }
   }
 
   .task-company__id {
     font-size: 12px;
-    color: var(--art-gray-600);
+    color: var(--review-muted);
+  }
+
+  .task-company__status {
+    display: none;
+  }
+
+  .task-row-action,
+  .task-row-action:hover {
+    color: var(--review-accent);
+  }
+
+  .task-row-action:hover {
+    text-decoration: underline;
+  }
+
+  .task-row-arrow {
+    margin-inline-start: 4px;
   }
 
   .task-empty {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-items: center;
     padding: 24px 0;
+  }
+
+  @media (max-width: 640px) {
+    .task-list-page {
+      gap: 13px;
+      padding-top: 6px;
+    }
+
+    .task-list-heading {
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .task-list-create {
+      flex: none;
+      padding-inline: 10px;
+    }
+
+    .task-company__status {
+      display: inline-flex;
+      margin-top: 3px;
+    }
+
+    .task-list-results :deep(.el-card__body) {
+      padding: 12px 10px 6px;
+    }
   }
 </style>

@@ -47,7 +47,7 @@
   import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
   import type { ComponentPublicInstance } from 'vue'
   import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist'
-  import type { PDFDocumentProxy } from 'pdfjs-dist'
+  import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
   import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
   defineOptions({ name: 'PdfViewer' })
@@ -93,6 +93,9 @@
 
   let doc: PDFDocumentProxy | null = null
   let loadingTask: ReturnType<typeof getDocument> | null = null
+  let renderTask: RenderTask | null = null
+  let renderRevision = 0
+  let renderedWidth = 0
   /** 页面原始宽度（scale = 1 时的 CSS 像素宽度） */
   let baseWidth = 0
   let scrollRaf = 0
@@ -119,8 +122,32 @@
     }
   }
 
+  function cancelRender(): void {
+    renderRevision++
+    renderTask?.cancel()
+    renderTask = null
+  }
+
+  function releaseDocument(): void {
+    cancelRender()
+    window.clearTimeout(resizeTimer)
+
+    const task = loadingTask
+    loadingTask = null
+    doc = null
+    renderedWidth = 0
+    void task?.destroy().catch((error) => console.warn('[PdfViewer] 文件释放失败', error))
+  }
+
+  function reportLoadError(error: unknown): void {
+    loading.value = false
+    errorMessage.value = error instanceof Error ? error.message : String(error)
+    emit('load-error', errorMessage.value)
+  }
+
   /** 载入 PDF 并渲染全部页面 */
   async function load(): Promise<void> {
+    releaseDocument()
     loading.value = true
     errorMessage.value = ''
     pageSizes.value = []
@@ -128,73 +155,87 @@
     currentPage.value = 1
 
     if (!props.source) {
-      loading.value = false
-      errorMessage.value = '缺少 PDF 文件地址'
-      emit('load-error', errorMessage.value)
+      reportLoadError('缺少 PDF 文件地址')
       return
     }
 
+    let task: ReturnType<typeof getDocument> | null = null
     try {
-      const task = getDocument({ url: props.source })
+      task = getDocument({ url: props.source })
       loadingTask = task
       const pdf = await task.promise
-      doc = pdf
-      totalPages.value = pdf.numPages
+      if (loadingTask !== task) return
 
       const firstPage = await pdf.getPage(1)
+      if (loadingTask !== task) return
+      doc = pdf
+      totalPages.value = pdf.numPages
       baseWidth = firstPage.getViewport({ scale: 1 }).width
 
       loading.value = false
       await nextTick()
+      if (loadingTask !== task) return
+
       await renderPages()
+      if (loadingTask !== task) return
 
       emit('total-change', totalPages.value)
-      emit('page-change', 1)
+      emit('page-change', currentPage.value)
       emit('zoom-change', zoomRatio.value)
     } catch (error) {
-      loading.value = false
-      const message = error instanceof Error ? error.message : String(error)
-      errorMessage.value = message
-      emit('load-error', message)
+      if (loadingTask === task) reportLoadError(error)
     }
   }
 
-  /** 按当前缩放重新渲染全部页面 */
-  async function renderPages(): Promise<void> {
+  /** 只允许最新一轮渲染更新画布 */
+  async function renderPages(): Promise<boolean> {
     const pdf = doc
     const scroller = scrollerRef.value
-    if (!pdf || !scroller || totalPages.value === 0) return
+    if (!pdf || !scroller) return false
 
+    cancelRender()
+    const revision = renderRevision
+    renderedWidth = scroller.clientWidth
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    const available = Math.max(scroller.clientWidth - PAGE_GAP * 2, 160)
+    const available = Math.max(renderedWidth - PAGE_GAP * 2, 160)
     const scale = (available / baseWidth) * zoomRatio.value
 
-    // 先算好每页尺寸，交给模板撑开滚动高度
-    const sizes: { pageNo: number; width: number; height: number }[] = []
-    for (let pageNo = 1; pageNo <= totalPages.value; pageNo++) {
-      const page = await pdf.getPage(pageNo)
-      const viewport = page.getViewport({ scale })
-      sizes.push({
-        pageNo,
-        width: Math.max(Math.floor(viewport.width), 1),
-        height: Math.max(Math.floor(viewport.height), 1)
-      })
-    }
-    pageSizes.value = sizes
-    await nextTick()
+    try {
+      const sizes: typeof pageSizes.value = []
+      for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
+        const page = await pdf.getPage(pageNo)
+        if (revision !== renderRevision) return false
+        const viewport = page.getViewport({ scale })
+        sizes.push({
+          pageNo,
+          width: Math.max(Math.floor(viewport.width), 1),
+          height: Math.max(Math.floor(viewport.height), 1)
+        })
+      }
+      pageSizes.value = sizes
+      await nextTick()
+      if (revision !== renderRevision) return false
 
-    // 再把每一页画到画布上
-    for (let pageNo = 1; pageNo <= totalPages.value; pageNo++) {
-      const canvas = canvasEls.get(pageNo)
-      if (!canvas) continue
+      for (const { pageNo } of sizes) {
+        const page = await pdf.getPage(pageNo)
+        if (revision !== renderRevision) return false
+        const canvas = canvasEls.get(pageNo)
+        if (!canvas) continue
 
-      const page = await pdf.getPage(pageNo)
-      const viewport = page.getViewport({ scale: scale * dpr })
-      canvas.width = Math.max(Math.floor(viewport.width), 1)
-      canvas.height = Math.max(Math.floor(viewport.height), 1)
+        const viewport = page.getViewport({ scale: scale * dpr })
+        canvas.width = Math.max(Math.floor(viewport.width), 1)
+        canvas.height = Math.max(Math.floor(viewport.height), 1)
+        renderTask = page.render({ canvas, viewport })
+        await renderTask.promise
+        if (revision !== renderRevision) return false
+        renderTask = null
+      }
 
-      const task = page.render({ canvas, viewport })
-      await task.promise
+      return true
+    } catch (error) {
+      if (revision !== renderRevision) return false
+      renderTask = null
+      throw error
     }
   }
 
@@ -235,7 +276,8 @@
     const el = pageEls.get(target)
 
     if (scroller && el) {
-      const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+      const top =
+        el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
       scroller.scrollTo({ top, behavior })
     }
 
@@ -254,53 +296,55 @@
     zoomIndex.value = next
     emit('zoom-change', zoomRatio.value)
 
-    await renderPages()
-    await nextTick()
-    // 缩放后仍停留在原来那一页
-    goToPage(anchor, 'auto')
+    if (await renderPages()) goToPage(anchor, 'auto')
   }
 
   /** 放大 */
   function zoomIn(): void {
-    void setZoomIndex(zoomIndex.value + 1)
+    void setZoomIndex(zoomIndex.value + 1).catch(reportLoadError)
   }
 
   /** 缩小 */
   function zoomOut(): void {
-    void setZoomIndex(zoomIndex.value - 1)
+    void setZoomIndex(zoomIndex.value - 1).catch(reportLoadError)
   }
 
   /** 恢复适应宽度 */
   function fitWidth(): void {
-    void setZoomIndex(FIT_ZOOM_INDEX)
+    void setZoomIndex(FIT_ZOOM_INDEX).catch(reportLoadError)
   }
 
   /** 容器宽度变化时，「适应宽度」档位需要重新排版 */
   let observer: ResizeObserver | null = null
   onMounted(() => {
     observer = new ResizeObserver(() => {
-      if (zoomIndex.value !== FIT_ZOOM_INDEX || !doc) return
       window.clearTimeout(resizeTimer)
       resizeTimer = window.setTimeout(() => {
-        void renderPages()
+        const scroller = scrollerRef.value
+        if (
+          zoomIndex.value === FIT_ZOOM_INDEX &&
+          scroller &&
+          scroller.clientWidth !== renderedWidth
+        ) {
+          void renderPages().catch(reportLoadError)
+        }
       }, 150)
     })
-    if (scrollerRef.value) {
-      observer.observe(scrollerRef.value)
-    }
     void load()
+  })
+
+  watch(scrollerRef, (scroller, previous) => {
+    if (previous) observer?.unobserve(previous)
+    if (scroller) observer?.observe(scroller)
   })
 
   onBeforeUnmount(() => {
     if (scrollRaf) cancelAnimationFrame(scrollRaf)
-    window.clearTimeout(resizeTimer)
     observer?.disconnect()
     observer = null
+    releaseDocument()
     pageEls.clear()
     canvasEls.clear()
-    loadingTask?.destroy()
-    loadingTask = null
-    doc = null
   })
 
   watch(

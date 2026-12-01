@@ -20,9 +20,9 @@
         </ElTooltip>
         <div class="task-workbench__tags">
           <ElTag effect="plain" size="small">{{ CUSTOMER_TYPE_TEXT[task.customerType] }}</ElTag>
-          <ElTag :type="TASK_STATUS_TAG[task.status]" effect="light" size="small">
-            {{ TASK_STATUS_TEXT[task.status] }}
-          </ElTag>
+          <span class="review-status" :data-status="task.status">{{
+            TASK_STATUS_TEXT[task.status]
+          }}</span>
           <ElTag v-if="isReadOnly" type="info" effect="plain" size="small">只读</ElTag>
         </div>
         <span class="task-workbench__meta">任务编号：{{ task.id }}</span>
@@ -47,8 +47,12 @@
       />
 
       <!-- 材料切换：顶部 Tabs 只做材料选择，下方是一套双栏预览区 -->
-      <ElCard v-if="task.materials.length" class="art-table-card task-workbench__preview">
-        <ElTabs v-model="activeMaterial" type="card">
+      <ElCard v-if="task.materials.length" class="task-workbench__preview" shadow="never">
+        <div class="task-workbench__materials">
+          <h3>审查材料</h3>
+          <span>{{ task.materials.length }} 份</span>
+        </div>
+        <ElTabs v-model="activeMaterial" class="task-workbench__tabs">
           <ElTabPane
             v-for="material in task.materials"
             :key="material.id"
@@ -62,7 +66,11 @@
             <!-- 原文区：工具栏 + 原件 -->
             <section class="task-preview__source">
               <div class="task-preview__toolbar">
-                <span class="task-preview__page">{{ pageLabel }}</span>
+                <div class="task-preview__heading">
+                  <ElIcon aria-hidden="true"><Document /></ElIcon>
+                  <h3>材料原件</h3>
+                  <span class="task-preview__page">{{ pageLabel }}</span>
+                </div>
                 <div class="task-preview__controls">
                   <ElButton size="small" :disabled="!hasSource || pageNo <= 1" @click="prevPage">
                     上一页
@@ -77,11 +85,7 @@
                   <template v-if="isPdf">
                     <ElButton size="small" :disabled="!hasSource" @click="zoomOut">缩小</ElButton>
                     <ElButton size="small" :disabled="!hasSource" @click="zoomIn">放大</ElButton>
-                    <ElButton
-                      size="small"
-                      :disabled="!hasSource || isFitWidth"
-                      @click="fitWidth"
-                    >
+                    <ElButton size="small" :disabled="!hasSource || isFitWidth" @click="fitWidth">
                       适应宽度
                     </ElButton>
                     <span class="task-preview__zoom">{{ zoomLabel }}</span>
@@ -126,8 +130,10 @@
             <!-- 识别文字区：与原文区各自独立滚动 -->
             <section class="task-preview__text-col">
               <div class="task-preview__text-head">
-                识别文字
-                <span class="task-preview__hint">仅供阅读，不参与任务状态流转</span>
+                <div class="task-preview__heading">
+                  <ElIcon aria-hidden="true"><Tickets /></ElIcon>
+                  <h3>识别文字</h3>
+                </div>
               </div>
               <div ref="textPaneRef" class="task-preview__pane task-preview__pane--text">
                 <pre v-if="currentText" class="task-preview__text">{{ currentText }}</pre>
@@ -149,13 +155,12 @@
 </template>
 
 <script setup lang="ts">
-  import { ArrowLeft } from '@element-plus/icons-vue'
+  import { ArrowLeft, Document, Tickets } from '@element-plus/icons-vue'
   import { useWorktabStore } from '@/store/modules/worktab'
   import PdfViewer from '@/components/business/pdf-viewer/index.vue'
   import { getOcrPages, getPreviewSample } from '@/mock/previews'
   import {
     CUSTOMER_TYPE_TEXT,
-    TASK_STATUS_TAG,
     TASK_STATUS_TEXT,
     formatTaskTime,
     getTaskById,
@@ -386,17 +391,17 @@
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
-    padding: 8px 12px;
-    background: var(--art-gray-100);
-    border: 1px solid var(--art-gray-200);
-    border-radius: 6px;
+    padding: 10px 14px;
+    background: var(--review-surface);
+    border: 1px solid var(--review-line);
+    border-radius: 12px;
   }
 
   .task-workbench__title {
     margin: 0;
     font-size: 16px;
     font-weight: 600;
-    color: var(--art-gray-900);
+    color: var(--review-ink);
     max-width: 280px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -412,7 +417,7 @@
 
   .task-workbench__meta {
     font-size: 12px;
-    color: var(--art-gray-600);
+    color: var(--review-muted);
     white-space: nowrap;
   }
 
@@ -429,12 +434,52 @@
 
   /* ---------- 双栏预览 ---------- */
   .task-workbench__preview {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
     min-height: 0;
+    border: 1px solid var(--review-line);
+    border-radius: 13px;
+    background: var(--review-surface);
 
     :deep(.el-card__body) {
       display: flex;
+      flex: 1;
       flex-direction: column;
       min-height: 0;
+      padding: 14px;
+      overflow: hidden;
+    }
+  }
+
+  .task-workbench__materials {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--review-muted);
+    font-size: 12px;
+
+    h3 {
+      color: var(--review-ink);
+      font-size: 14px;
+      font-weight: 700;
+    }
+  }
+
+  .task-workbench__tabs {
+    flex: none;
+
+    :deep(.el-tabs__header) {
+      margin-bottom: 12px;
+    }
+
+    :deep(.el-tabs__nav-wrap::after) {
+      height: 1px;
+      background: var(--review-line);
+    }
+
+    :deep(.el-tabs__item) {
+      padding-inline: 13px;
     }
   }
 
@@ -447,78 +492,71 @@
 
   .task-preview__body {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 16px;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 12px;
     flex: 1;
     min-height: 0;
   }
 
-  /* 原文列：工具栏 + 原件 */
-  .task-preview__source {
+  .task-preview__source,
+  .task-preview__text-col {
     display: flex;
     flex-direction: column;
-    gap: 8px;
     min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--review-line);
+    border-radius: 10px;
   }
 
-  /* 原文区紧凑工具栏：页码、翻页与 PDF 缩放 */
+  .task-preview__toolbar,
+  .task-preview__text-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 7px;
+    min-height: 42px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--review-line);
+    background: var(--review-surface);
+  }
+
   .task-preview__toolbar {
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .task-preview__heading {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-    height: 32px;
-    padding: 0 8px;
-    background: var(--art-gray-100);
-    border: 1px solid var(--art-gray-200);
-    border-radius: 6px;
+    gap: 6px;
+    color: var(--review-accent);
+
+    h3 {
+      color: var(--review-ink);
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
   }
 
-  .task-preview__page {
-    font-size: 13px;
-    color: var(--art-gray-700);
+  .task-preview__page,
+  .task-preview__zoom {
+    color: var(--review-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
   .task-preview__controls {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     flex-wrap: wrap;
-  }
 
-  .task-preview__zoom {
-    font-size: 12px;
-    color: var(--art-gray-600);
-    min-width: 56px;
-    text-align: right;
-  }
-
-  /* 识别文字列 */
-  .task-preview__text-col {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-height: 0;
-  }
-
-  .task-preview__text-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding: 0 8px;
-    font-size: 13px;
-    color: var(--art-gray-700);
-    background: var(--art-gray-100);
-    border: 1px solid var(--art-gray-200);
-    border-radius: 6px;
-  }
-
-  .task-preview__hint {
-    font-size: 12px;
-    color: var(--art-gray-600);
+    :deep(.el-button) {
+      margin-inline: 0;
+      padding-inline: 6px;
+    }
   }
 
   /* 两栏各自独立滚动，占满剩余视口高度 */
@@ -526,10 +564,8 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    border: 1px solid var(--art-gray-200);
-    border-radius: 6px;
-    background: var(--art-gray-100);
     padding: 12px;
+    background: var(--review-canvas);
   }
 
   /* PDF 由组件内部滚动，外层不再滚动 */
@@ -542,6 +578,11 @@
     text-align: center;
   }
 
+  .task-preview__pane--text {
+    padding: 16px;
+    background: var(--review-surface);
+  }
+
   .task-preview__image {
     display: block;
     width: 100%;
@@ -550,10 +591,10 @@
 
   .task-preview__text {
     margin: 0;
-    font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', monospace;
+    font-family: inherit;
     font-size: 13px;
     line-height: 1.8;
-    color: var(--art-gray-800);
+    color: var(--review-ink);
     white-space: pre-wrap;
     word-break: break-word;
   }
@@ -581,13 +622,6 @@
 
     .task-preview__pane--pdf {
       height: 60vh;
-    }
-
-    .task-preview__toolbar {
-      height: auto;
-      min-height: 32px;
-      padding: 4px 8px;
-      justify-content: flex-start;
     }
   }
 </style>

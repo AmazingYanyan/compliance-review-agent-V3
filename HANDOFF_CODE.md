@@ -396,3 +396,31 @@ TaskWorkbench
    判断 Cookie 是否下发应看 `Network.getCookies` 而非 `fetch` 响应头。
 5. **PDF.js Worker 产物核验**：`dist/assets/pdf.worker.min-*.mjs` 与 `node_modules/pdfjs-dist/build/pdf.worker.min.mjs`
    SHA-256 完全一致（`1e64c824…`），说明 Vite 的 `?url` 是原样拷贝，不会因二次打包而损坏 Worker。
+
+## 15. 企业级前端优化 · 本轮入口
+
+| 文件 | 暴露与调用关系 | 修改位置 |
+| --- | --- | --- |
+| `frontend/src/views/index/index.vue` | AppLayout 挂载 ArtSidebarMenu、ArtHeaderBar、ArtPageContent 与全局组件 | 通过既有布局 SCSS 接入工作区配色 |
+| `frontend/src/views/index/style.scss` | AppLayout 的 scoped 样式，定义内容宽度和窄屏规则 | `.app-layout` |
+| `frontend/src/views/dashboard/index.vue` | DashboardWorkbench，原只有标题与副标题 | 页面模板与样式，复用任务数据和命名路由 |
+| `frontend/src/views/tasks/list/index.vue` | TaskList 通过 TaskSearch/ArtTableHeader/ArtTable/TaskCreateDialog 展示及管理任务 | 页头、表格状态与任务行 |
+| `frontend/src/views/tasks/list/modules/task-search.vue` | TaskSearch 双向绑定 TaskListQuery，向列表发出 search/reset，内部调用 ArtSearchBar | 复用控件与事件 |
+| `frontend/src/views/tasks/workbench/index.vue` | TaskWorkbench 将材料来源传给 PdfViewer，接收分页、缩放、错误事件 | 材料栏、原件和识别区的模板及样式 |
+| `frontend/src/mock/tasks.ts` | listAllTasks、listTasks、getTaskById 与状态常量供首页、列表、工作台使用 | 复用既有数据接口 |
+| `frontend/src/components/core/layouts/art-menus/art-sidebar-menu/index.vue` | ArtSidebarMenu 使用 ADP 菜单状态及主题，在普通侧栏渲染 ArtLogo 与产品名称 | 普通侧栏品牌区 |
+| `frontend/src/components/core/layouts/art-menus/art-sidebar-menu/style.scss` | ArtSidebarMenu 局部样式，负责品牌区、折叠宽度及菜单间距 | 品牌区与菜单项 |
+| `frontend/vite.config.ts` | Vite 配置读取 VITE_PORT 和 VITE_API_PROXY_URL | 用于本地验收 |
+
+ADP 地图差异：任务列表、核对工作台和模拟任务数据属于当前工程。当前首页仅为标题占位。
+
+### 工具栏与展示验收入口
+
+- `frontend/src/components/core/tables/art-table-header/index.vue`：ArtTableHeader，接收列配置、发出刷新事件；`toggleFullScreen` 在 `.art-page-view` 上加 `.el-full-screen`，组件接口沿用。
+- `frontend/src/components/core/forms/art-search-bar/index.vue`：ArtSearchBar，TaskSearch 用它绑定输入、状态和查询事件；外层 `.art-search-bar` 保持，任务列表只在其外部调整面板样式。
+- `frontend/src/components/core/layouts/art-page-content/index.vue`：ArtPageContent，给动态路由页面添加 `.art-page-view`，通过 KeepAlive 和路由 path 管理实例。
+- `frontend/src/components/core/layouts/art-header-bar/index.vue`：ArtHeaderBar 的主题按钮通过 `themeAnimation` 切换主题；根节点样式用于工作区顶栏集成。
+- `frontend/src/locales/langs/zh.json`、`frontend/src/locales/langs/en.json`：首页文案放在 `dashboard` 字典，菜单路由文案放在 `menus.dashboard`。
+- `frontend/src/components/business/pdf-viewer/index.vue`：PdfViewer 接收 source，暴露翻页、缩放和重载，为工作台发出页码、总页数、缩放与加载错误。浏览器在缩放后切材料时复现了未处理的 PDF.js 取消异常。本轮核对 `load`、`renderPages`、`setZoomIndex`、ResizeObserver 和卸载入口。
+- `frontend/src/components/core/tables/art-table/index.vue`：ArtTable 把表格设置或显式 size 传入 ElTable，列表样式按密度容器微调单元格，工具栏可继续切换密度。
+- `frontend/src/assets/styles/core/app.scss`：定义 `.art-table-card`、`.art-full-height` 和 `.el-full-screen`。核对页保留页面全高，由局部预览卡片控制双栏布局。任务列表保留 ArtPageContent 添加的全屏目标。

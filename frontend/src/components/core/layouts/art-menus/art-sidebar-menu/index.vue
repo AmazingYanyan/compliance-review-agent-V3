@@ -77,7 +77,9 @@
           background: getMenuTheme.background
         }"
       >
-        <ArtLogo v-if="!isDualMenu" class="logo" />
+        <span v-if="!isDualMenu" class="review-brand-mark" aria-hidden="true">
+          <ElIcon><CircleCheck /></ElIcon>
+        </span>
 
         <p
           :class="{ 'is-dual-menu-name': isDualMenu }"
@@ -132,6 +134,7 @@
 </template>
 
 <script setup lang="ts">
+  import { CircleCheck } from '@element-plus/icons-vue'
   import AppConfig from '@/config'
   import { useSettingStore } from '@/store/modules/setting'
   import { MenuTypeEnum, MenuWidth } from '@/enums/appEnum'
