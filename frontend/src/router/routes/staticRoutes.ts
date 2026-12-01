@@ -13,8 +13,11 @@ import { AppRouteRecord } from '@/types/router'
  */
 export const DASHBOARD_PATH = '/dashboard'
 
-/** 「我的任务」路由前缀，同时作为侧栏菜单路径与工作台页的 activePath */
+/** 「我的任务」路由前缀 */
 export const TASK_PATH = '/tasks'
+
+const TASK_CREATE_PATH = `${TASK_PATH}/new`
+const REVIEW_WORKBENCH_PATH = '/review-workbench'
 
 export const staticRoutes: AppRouteRecordRaw[] = [
   {
@@ -67,7 +70,7 @@ export const staticRoutes: AppRouteRecordRaw[] = [
         path: 'new',
         name: 'TaskCreate',
         component: () => import('@views/tasks/create/index.vue'),
-        meta: { title: 'menus.tasks.create.title', activePath: TASK_PATH }
+        meta: { title: 'menus.tasks.create.title', icon: 'ri:file-add-line' }
       },
       {
         path: ':taskId/workbench',
@@ -75,9 +78,21 @@ export const staticRoutes: AppRouteRecordRaw[] = [
         component: () => import('@views/tasks/workbench/index.vue'),
         meta: {
           title: 'menus.tasks.workbench.title',
-          // 工作台不新增侧栏菜单项，进入后侧栏仍高亮「我的任务」
-          activePath: TASK_PATH
+          icon: 'ri:task-line',
+          activePath: REVIEW_WORKBENCH_PATH
         }
+      }
+    ]
+  },
+  {
+    path: REVIEW_WORKBENCH_PATH,
+    component: () => import('@views/index/index.vue'),
+    children: [
+      {
+        path: '',
+        name: 'ReviewWorkbenchEntry',
+        component: () => import('@views/tasks/workbench/entry.vue'),
+        meta: { title: 'menus.tasks.workbench.title', icon: 'ri:task-line' }
       }
     ]
   },
@@ -128,5 +143,17 @@ export const staticMenuList: AppRouteRecord[] = [
       title: 'menus.tasks.title',
       icon: 'ri:file-list-3-line'
     }
+  },
+  {
+    path: TASK_CREATE_PATH,
+    name: 'TaskCreate',
+    component: '/tasks/create/index',
+    meta: { title: 'menus.tasks.create.title', icon: 'ri:file-add-line' }
+  },
+  {
+    path: REVIEW_WORKBENCH_PATH,
+    name: 'ReviewWorkbenchEntry',
+    component: '/tasks/workbench/entry',
+    meta: { title: 'menus.tasks.workbench.title', icon: 'ri:task-line' }
   }
 ]

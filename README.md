@@ -45,7 +45,8 @@
 | `/dashboard` | `Dashboard` / `DashboardWorkbench` | 工作台（AppLayout 内） |
 | `/tasks` | `TaskList` | 我的任务列表（AppLayout 内） |
 | `/tasks/new` | `TaskCreate` | 新建任务，登录后选择材料并校验 |
-| `/tasks/:taskId/workbench` | `TaskWorkbench` | 核对工作台（AppLayout 内，侧栏保持高亮「我的任务」） |
+| `/review-workbench` | `ReviewWorkbenchEntry` | 核对工作台入口，选择一项任务 |
+| `/tasks/:taskId/workbench` | `TaskWorkbench` | 按任务核对材料，侧栏高亮「核对工作台」 |
 | `/403` `/500` `/:pathMatch(.*)*` | — | 错误页 |
 
 ## 快速开始

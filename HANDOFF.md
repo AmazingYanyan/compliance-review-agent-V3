@@ -2,7 +2,15 @@
 
 > 工作规则见 `AGENTS.md`。读取优先级：HANDOFF.md → HANDOFF_CODE.md → docs/ADP_MAP.md → 源码；验收记录与阅读清单在 `TEST_TODO.md`，取舍见 `DECISIONS.md`。
 
-## 当前状态（独立新建任务页 · codex/enterprise-review-ui）
+## 当前状态（一级导航与核对入口 · codex/enterprise-review-ui）
+
+- 左侧一级菜单依序为「工作台」「我的任务」「新建任务」「核对工作台」。「新建任务」直达 `/tasks/new`，「核对工作台」打开 `/review-workbench` 进行任务选择。
+- 选择任务后仍使用 `/tasks/:taskId/workbench`。侧栏保持「核对工作台」活动状态，顶部标签继续显示企业名。
+- 旧会话的延迟路由清理跳过已完成重新登录的页面，避免清空刚恢复的菜单。
+- 验收通过：`pnpm build`；Chrome 在生产产物验证受保护入口、四个一级菜单、独立高亮、新建任务原入口、选任务直达详情与 PDF 预览，以及 390px 页面。
+- 下一阶段方向待确认：先完成单页营业执照的真实上传、OCR、固定字段映射、人工核对和落库。完成该闭环后再考虑多页 PDF，本阶段的识别范围不含公司章程。
+
+## 前一阶段（独立新建任务页 · codex/enterprise-review-ui）
 
 - 「我的任务 → 新建任务」进入受保护的 `/tasks/new`。材料主体可选借款人、担保人、质押人，业务类型可选一般授信的简单、复杂、完整三档；材料可点击或拖入 PNG／PDF，已选文件通过清单移除。
 - 按 CP9 单页原型，「开始」校验信息及材料并反馈文件数。材料留在当前页面内存，这一步没有创建任务记录或接入后端上传、OCR。
@@ -77,3 +85,16 @@
 - 阶段二（15 个）：`frontend/src/store/modules/setting.ts`、`frontend/src/config/setting.ts`、`frontend/src/types/store/index.ts`、`frontend/src/components/core/layouts/art-settings-panel/widget/BasicSettings.vue`、`frontend/src/components/core/layouts/art-settings-panel/widget/SettingActions.vue`、`frontend/src/components/core/layouts/art-settings-panel/composables/useSettingsConfig.ts`、`frontend/src/components/core/layouts/art-settings-panel/composables/useSettingsHandlers.ts`、`frontend/src/components/core/layouts/art-settings-panel/composables/useSettingsState.ts`、`frontend/src/components/core/layouts/art-settings-panel/composables/useSettingsPanel.ts`、`frontend/src/assets/styles/core/app.scss`、`frontend/src/locales/langs/zh.json`、`frontend/src/locales/langs/en.json`、`frontend/src/router/guards/afterEach.ts`、`frontend/src/utils/navigation/worktab.ts`、`frontend/src/mock/tasks.ts`。清理设置的导入导出、启动初始化、色弱样式，并核对新路由和表单反馈。
 - 阶段三（3 个）：`frontend/src/types/config/index.ts`、`frontend/src/components/core/layouts/art-work-tab/index.vue`、`frontend/index.html`。清理顶栏类型、标签页旧语言监听，并核对文档语言。
 - 阶段四（3 个）：`frontend/src/views/auth/login/index.vue`、`frontend/src/views/auth/register/index.vue`、`frontend/src/types/common/index.ts`，清理隐藏的语言变更监听与旧语言类型；新增 `frontend/src/views/tasks/create/index.vue`。
+
+## 一级导航调整 · 阅读清单
+
+- 阶段一（6 个）：`frontend/src/router/routes/staticRoutes.ts`、`frontend/src/mock/tasks.ts`、`frontend/src/components/core/layouts/art-menus/art-sidebar-menu/index.vue`、`frontend/src/views/tasks/workbench/index.vue`、`frontend/src/locales/langs/zh.json`、`frontend/src/views/dashboard/index.vue`。核对一级菜单、活动项、任务读取及页面现有风格；新增核对入口页。
+- 阶段二（3 个）：`frontend/src/components/core/layouts/art-menus/art-sidebar-menu/widget/SidebarSubmenu.vue`、`frontend/src/utils/navigation/jump.ts`、`frontend/src/utils/navigation/route.ts`。核对浏览器中活动菜单索引和菜单跳转后稳定时机。
+- 阶段三（4 个）：`frontend/src/router/guards/beforeEach.ts`、`frontend/src/store/modules/menu.ts`、`frontend/src/views/index/index.vue`、`frontend/src/components/core/layouts/art-page-content/index.vue`，浏览器脚本在切换时发现菜单节点会短暂为空，需要核对菜单初始化和布局生命周期。
+- 阶段四（1 个）：`frontend/src/store/modules/user.ts`，核对匿名环节清理菜单的计时器是否会清除随后登录恢复的菜单。
+- 阶段五（1 个）：`frontend/src/components/core/layouts/art-menus/art-mixed-menu/index.vue` 的活动项函数，用于确认混合菜单沿用路由的活动路径。
+
+## 六份文档整理 · 阅读计划
+
+- 第一阶段（8 个）核对启动、接口和依赖：`docker-compose.yml`、`.env.example`（仅配置名与公开默认值）、`backend/pyproject.toml`、`backend/app/main.py`、`backend/app/api/v1/auth.py`、`backend/app/core/config.py`、`frontend/package.json`、`frontend/vite.config.ts`。
+- 第二阶段（8 个）核对当前导航、任务与语言状态：`frontend/src/router/index.ts`、`frontend/src/router/routes/staticRoutes.ts`、`frontend/src/router/guards/beforeEach.ts`、`frontend/src/views/tasks/create/index.vue`、`frontend/src/views/tasks/workbench/entry.vue`、`frontend/src/mock/tasks.ts`、`frontend/src/locales/index.ts`、`frontend/src/store/modules/user.ts`。保留一级导航的未提交状态与验证边界。

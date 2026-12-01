@@ -27,9 +27,9 @@
             >
               <div
                 :class="{
-                  'is-active': menu.meta.isFirstLevel
-                    ? menu.path === route.path
-                    : menu.path === firstLevelMenuPath
+                  'is-active': menu.children?.length
+                    ? menu.path === firstLevelMenuPath
+                    : menu.path === routerPath
                 }"
                 :style="{
                   height: dualMenuShowText ? '60px' : '46px'

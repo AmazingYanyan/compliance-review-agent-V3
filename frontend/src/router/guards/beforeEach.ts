@@ -159,6 +159,9 @@ async function loadUserInfo(userStore: ReturnType<typeof useUserStore>): Promise
  */
 export function resetRouterState(delay: number): void {
   setTimeout(() => {
+    // 旧会话的延迟清理不能覆盖重新登录后恢复的菜单。
+    if (useUserStore().isLogin) return
+
     const menuStore = useMenuStore()
     menuStore.removeAllDynamicRoutes()
     menuStore.setMenuList([])

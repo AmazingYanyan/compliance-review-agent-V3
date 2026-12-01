@@ -487,3 +487,20 @@ ADP 地图差异：任务列表、核对工作台和模拟任务数据属于当�
 - `frontend/src/types/config/index.ts` 约束顶栏功能键；`frontend/src/components/core/layouts/art-work-tab/index.vue` 原监听用户语言变化以重定位标签；`frontend/index.html` 声明文档为简体中文，为固定中文界面提供语言语义。
 - `frontend/src/views/auth/login/index.vue` 与 `frontend/src/views/auth/register/index.vue` 原监听动态语言变化重置表单，移除监听与键。`frontend/src/types/common/index.ts` 删除未使用的双语类型。
 - `frontend/src/views/tasks/create/index.vue` 暴露 TaskCreate 路由组件，通过 Element Plus 校验材料主体与业务类型，从原生文件选择或拖拽读取文件，支持移除。开始仅反馈校验结果，文件只存在于页面内存。
+
+## 18. 一级导航与核对入口
+
+- `frontend/src/router/routes/staticRoutes.ts` 暴露受保护的路由与本地静态菜单。增加 TaskCreate 和 ReviewWorkbenchEntry 两个一级菜单，核对详情仍用 TaskWorkbench，由 `meta.activePath` 指向核对入口。与 ADP 上游不同，本项目的主路由和菜单均本地声明。
+- `frontend/src/components/core/layouts/art-menus/art-sidebar-menu/index.vue` 优先用 `route.meta.activePath` 计算高亮，直接复用。 `frontend/src/views/tasks/workbench/index.vue` 继续按任务 ID 加载内容并将企业名用作标签标题。
+- `frontend/src/mock/tasks.ts` 的 `listAllTasks` 由账号限定，不使用列表筛选值；与首页 `frontend/src/views/dashboard/index.vue` 的读取方式相同。 `frontend/src/locales/langs/zh.json` 复用既有新建与核对工作台标题。
+- `frontend/src/components/core/layouts/art-menus/art-sidebar-menu/widget/SidebarSubmenu.vue` 用菜单路径作为 Element Plus 项目索引，点击交给 `frontend/src/utils/navigation/jump.ts` 的 `handleMenuJump`；`route.ts` 的首个可导航入口仍以菜单顺序判断，首页仍是工作台。
+- `frontend/src/router/guards/beforeEach.ts` 在登录后恢复静态菜单；`frontend/src/store/modules/user.ts` 的 `clearSession` 延迟调用 `resetRouterState`。快速重新登录后保护已恢复的菜单，避免旧会话计时器清空菜单。`frontend/src/store/modules/menu.ts` 的 `setMenuList` 仍维护首页路径。
+- `frontend/src/views/index/index.vue` 的 AppLayout 复用同一主布局；`frontend/src/components/core/layouts/art-page-content/index.vue` 为入口和详情挂载路由组件。
+- 双列侧栏的叶级入口同样使用活动路径；`frontend/src/components/core/layouts/art-menus/art-mixed-menu/index.vue` 的 `isMenuItemActive` 已按活动路径计算，无需修改。
+- 新增 `frontend/src/views/tasks/workbench/entry.vue`，以账户内任务展示企业、编号、材料数量和状态，选择后通过任务 ID 进入既有详情。
+
+## 文档整理核对（启动与接口）
+
+- `docker-compose.yml`、`.env.example`、`backend/pyproject.toml`：启动服务、配置和运行版本来源，供 README 核对。
+- `backend/app/main.py`、`backend/app/api/v1/auth.py`、`backend/app/core/config.py`：分别声明健康检查、认证端点和环境默认值，供 HANDOFF 契约核对。
+- `frontend/package.json`、`frontend/vite.config.ts`：声明开发命令、版本约束、开发代理与自动导入声明，无业务源码修改。
