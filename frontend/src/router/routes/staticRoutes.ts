@@ -18,6 +18,7 @@ export const TASK_PATH = '/tasks'
 
 const TASK_CREATE_PATH = `${TASK_PATH}/new`
 const REVIEW_WORKBENCH_PATH = '/review-workbench'
+export const SYSTEM_CONFIGURATION_PATH = '/system/configuration'
 
 export const staticRoutes: AppRouteRecordRaw[] = [
   {
@@ -109,6 +110,18 @@ export const staticRoutes: AppRouteRecordRaw[] = [
     ]
   },
   {
+    path: SYSTEM_CONFIGURATION_PATH,
+    component: () => import('@views/index/index.vue'),
+    children: [
+      {
+        path: '',
+        name: 'SystemConfiguration',
+        component: () => import('@views/system/configuration/index.vue'),
+        meta: { title: '系统配置', icon: 'ri:settings-4-line' }
+      }
+    ]
+  },
+  {
     path: '/403',
     name: 'Exception403',
     component: () => import('@views/exception/403/index.vue'),
@@ -167,5 +180,11 @@ export const staticMenuList: AppRouteRecord[] = [
     name: 'ReviewWorkbenchEntry',
     component: '/tasks/workbench/entry',
     meta: { title: 'menus.tasks.workbench.title', icon: 'ri:task-line' }
+  },
+  {
+    path: SYSTEM_CONFIGURATION_PATH,
+    name: 'SystemConfiguration',
+    component: '/system/configuration/index',
+    meta: { title: '系统配置', icon: 'ri:settings-4-line' }
   }
 ]

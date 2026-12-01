@@ -163,13 +163,16 @@
               />
               <p id="license-correction-help">
                 {{ selected === 'establishedOn' ? '日期格式为 YYYY-MM-DD。' : '' }}
-                值无法确认时可留空。填写值后须说明原因。
+                值无法确认时可留空。
+                {{ task.requireRejectionReason ? '本任务要求说明原因。' : '填写值后须说明原因。' }}
               </p>
-              <label for="license-correction-reason">原因</label>
+              <label for="license-correction-reason">
+                原因<span v-if="correctionReasonRequired">（必填）</span>
+              </label>
               <textarea
                 id="license-correction-reason"
                 v-model.trim="correctionReason"
-                :required="Boolean(correctionValue)"
+                :required="correctionReasonRequired"
                 :disabled="busy"
                 rows="2"
                 maxlength="500"
@@ -374,6 +377,9 @@
   const correctionOpen = ref(false)
   const correctionValue = ref('')
   const correctionReason = ref('')
+  const correctionReasonRequired = computed(() =>
+    Boolean(task.value?.requireRejectionReason || correctionValue.value)
+  )
   const correctionInput = ref<HTMLInputElement>()
   const remaining = computed(() => LICENSE_FIELDS.length - (task.value?.reviewedCount ?? 0))
   const selected = ref<LicenseField>(LICENSE_FIELDS[0].key)
@@ -546,6 +552,10 @@
   }
 
   function saveCorrection() {
+    if (correctionReasonRequired.value && !correctionReason.value.trim()) {
+      actionError.value = '请填写原因。'
+      return
+    }
     void saveDecision({
       action: 'reject',
       value: correctionValue.value,

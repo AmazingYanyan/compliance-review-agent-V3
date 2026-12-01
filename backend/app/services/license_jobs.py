@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.db.license_models import LicenseTask
 from app.db.session import AsyncSessionLocal
 from app.services.license_ocr import OcrError, extract_values, parse_result, submit_png, wait_for_result
+from app.services.system_configuration import OCR_ORIENTATION, OCR_TIMEOUT, load_configuration, value_for
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,10 @@ async def run_license_job(task_id: str, attempt: int) -> None:
         )
         if not task or task.attempt != attempt or task.status != "queued":
             return
+        config = (await load_configuration(session)).overrides
+        timeout = value_for(config, OCR_TIMEOUT)
+        auto_orientation = value_for(config, OCR_ORIENTATION)
+        task.ocr_timeout_seconds = timeout
         task.status = "processing"
         task.started_at = datetime.now(UTC)
         source = task.source_png
@@ -44,10 +49,10 @@ async def run_license_job(task_id: str, attempt: int) -> None:
             raise OcrError("OCR 服务尚未配置，配置后可重新识别。")
         async with httpx.AsyncClient(timeout=25) as client:
             if not job_id:
-                job_id = await submit_png(client, source)
+                job_id = await submit_png(client, source, auto_orientation=auto_orientation)
                 await save_progress(provider_job_id=job_id)
             try:
-                raw = await wait_for_result(client, job_id)
+                raw = await wait_for_result(client, job_id, timeout_seconds=timeout)
             except OcrError:
                 # A terminal upstream status requires a fresh provider job on retry.
                 await save_progress(provider_job_id=None)

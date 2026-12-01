@@ -1,7 +1,7 @@
 """应用配置。
 
-配置全部来自环境变量（可用根目录 `.env` 覆盖），路由层只做参数校验，
-认证逻辑集中在 service 层，两者都不直接读取环境变量。
+部署配置和运行默认值通过环境变量或 `.env` 提供。在线业务配置可在
+PostgreSQL 中覆盖其中部分默认值，见 services/system_configuration.py。
 """
 
 from __future__ import annotations

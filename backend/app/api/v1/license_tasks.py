@@ -7,7 +7,7 @@ from typing import Literal
 from uuid import UUID
 import zlib
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 import psycopg
 from pydantic import BaseModel, Field
@@ -22,11 +22,12 @@ from app.db.models import User
 from app.db.session import get_db
 from app.queue.app import recognize_business_license
 from app.services.license_ocr import FIELDS, normalize_value
+from app.services.system_configuration import (
+    BUSINESSES, MAX_UPLOAD_MB, MIB, REJECTION_REASON, SUBJECTS, UPLOAD_LIMIT,
+    load_configuration, value_for,
+)
 
 router = APIRouter(prefix="/license-tasks", tags=["营业执照核对"])
-MAX_UPLOAD = 10 * 1024 * 1024
-Subject = Literal["借款人", "担保人", "质押人"]
-Business = Literal["一般授信-简单", "一般授信-复杂", "一般授信-完整"]
 
 
 class ReviewDecision(BaseModel):
@@ -82,10 +83,11 @@ def summary(task: LicenseTask) -> dict:
 def detail(task: LicenseTask) -> dict:
     retry_at = None
     if task.status == "processing" and task.started_at:
-        retry_at = task.started_at + timedelta(seconds=settings.paddle_ocr_timeout_seconds + 60)
+        retry_at = task.started_at + timedelta(seconds=(task.ocr_timeout_seconds or settings.paddle_ocr_timeout_seconds) + 60)
     return {
         **summary(task),
         "revision": task.revision,
+        "requireRejectionReason": task.require_rejection_reason,
         "error": task.error_message,
         "retryAt": retry_at.isoformat() if retry_at else None,
         "ocrValues": task.ocr_values,
@@ -110,17 +112,38 @@ async def list_license_tasks(user: User = Depends(get_current_user), session: As
     return success([summary(task) for task in (await session.scalars(query)).all()])
 
 
+@router.get("/creation-options")
+async def creation_options(
+    _user: User = Depends(get_current_user), session: AsyncSession = Depends(get_db),
+):
+    config = (await load_configuration(session)).overrides
+    return success({
+        "subjects": value_for(config, SUBJECTS),
+        "businesses": value_for(config, BUSINESSES),
+        "maxUploadMb": value_for(config, UPLOAD_LIMIT),
+    })
+
+
 @router.put("/{task_id}")
 async def create_license_task(
-    task_id: UUID, request: Request, subject: Subject, business: Business,
+    task_id: UUID, request: Request,
+    subject: str = Query(min_length=1, max_length=20),
+    business: str = Query(min_length=1, max_length=30),
     user: User = Depends(get_current_user), session: AsyncSession = Depends(get_db),
 ):
     if request.headers.get("content-type", "").split(";")[0] != "image/png":
         raise AppError(415, "请上传单张 PNG 营业执照图片。")
+    existing = await session.scalar(
+        select(LicenseTask.id).where(LicenseTask.id == task_id, LicenseTask.owner_id == user.id)
+    )
+    config = (await load_configuration(session)).overrides
+    upload_mb = MAX_UPLOAD_MB if existing else value_for(config, UPLOAD_LIMIT)
+    if not existing and (subject not in value_for(config, SUBJECTS) or business not in value_for(config, BUSINESSES)):
+        raise AppError(422, "材料主体或业务类型已变更，请重新加载任务选项。")
     body = bytearray()
     async for chunk in request.stream():
-        if len(body) + len(chunk) > MAX_UPLOAD:
-            raise AppError(413, "图片不能超过 10 MB。")
+        if len(body) + len(chunk) > upload_mb * MIB:
+            raise AppError(413, f"图片不能超过 {upload_mb} MB。")
         body.extend(chunk)
     source = bytes(body)
     if not is_single_png(source):
@@ -129,11 +152,12 @@ async def create_license_task(
     async with await psycopg.AsyncConnection.connect(settings.procrastinate_conninfo) as conn:
         result = await conn.execute(
             """
-            INSERT INTO license_tasks (id, owner_id, subject, business, source_png, source_sha256, status)
-            VALUES (%s, %s, %s, %s, %s, %s, 'queued')
+            INSERT INTO license_tasks
+                (id, owner_id, subject, business, source_png, source_sha256, status, require_rejection_reason)
+            VALUES (%s, %s, %s, %s, %s, %s, 'queued', %s)
             ON CONFLICT (id) DO NOTHING RETURNING id
             """,
-            (task_id, user.id, subject, business, source, digest),
+            (task_id, user.id, subject, business, source, digest, value_for(config, REJECTION_REASON)),
         )
         if await result.fetchone():
             await recognize_business_license.configure(connection=conn).defer_async(
@@ -172,14 +196,15 @@ async def retry_ocr(
         result = await conn.execute(
             """
             UPDATE license_tasks
-            SET status = 'queued', attempt = attempt + 1, error_message = NULL, started_at = NULL
+            SET status = 'queued', attempt = attempt + 1, error_message = NULL,
+                started_at = NULL, ocr_timeout_seconds = NULL
             WHERE id = %s AND owner_id = %s AND (
                 status = 'failed' OR (status = 'processing' AND started_at <
-                    NOW() - make_interval(secs => %s))
+                    NOW() - make_interval(secs => COALESCE(ocr_timeout_seconds, %s) + 60))
             )
             RETURNING attempt
             """,
-            (task_id, user.id, settings.paddle_ocr_timeout_seconds + 60),
+            (task_id, user.id, settings.paddle_ocr_timeout_seconds),
         )
         row = await result.fetchone()
         if row:
@@ -223,6 +248,8 @@ async def save_license_decision(
         entered_value = (request.value or "").strip()
         if entered_value and not reason:
             raise AppError(422, "提交更正值时请填写拒绝原因。")
+        if task.require_rejection_reason and not reason:
+            raise AppError(422, "拒绝识别值时请填写原因。")
         value = normalize_value(field, entered_value) if entered_value else None
         if entered_value and value is None:
             raise AppError(422, "更正值格式不正确，请对照原件核对。")

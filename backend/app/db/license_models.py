@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import Date, DateTime, ForeignKey, LargeBinary, String, Text, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, LargeBinary, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, deferred, mapped_column
 
@@ -25,6 +25,8 @@ class LicenseTask(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ocr_timeout_seconds: Mapped[int | None]
+    require_rejection_reason: Mapped[bool] = mapped_column(Boolean, server_default="false")
     provider_job_id: Mapped[str | None] = mapped_column(Text)
     error_message: Mapped[str | None] = mapped_column(Text)
     ocr_raw: Mapped[str | None] = deferred(mapped_column(Text))

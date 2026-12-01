@@ -94,13 +94,13 @@ def parse_result(raw: str) -> dict:
     return pages[0]
 
 
-async def submit_png(client: httpx.AsyncClient, source: bytes) -> str:
+async def submit_png(client: httpx.AsyncClient, source: bytes, *, auto_orientation: bool) -> str:
     response = await client.post(
         settings.paddle_ocr_url,
         headers={"Authorization": f"Bearer {settings.paddle_ocr_token.get_secret_value()}"},
         data={
             "model": "PaddleOCR-VL-1.6",
-            "optionalPayload": json.dumps({"useDocOrientationClassify": True, "visualize": False}),
+            "optionalPayload": json.dumps({"useDocOrientationClassify": auto_orientation, "visualize": False}),
         },
         files={"file": ("license.png", source, "image/png")},
     )
@@ -111,9 +111,9 @@ async def submit_png(client: httpx.AsyncClient, source: bytes) -> str:
     return job_id
 
 
-async def wait_for_result(client: httpx.AsyncClient, job_id: str) -> str:
+async def wait_for_result(client: httpx.AsyncClient, job_id: str, *, timeout_seconds: int) -> str:
     headers = {"Authorization": f"Bearer {settings.paddle_ocr_token.get_secret_value()}"}
-    async with asyncio.timeout(settings.paddle_ocr_timeout_seconds):
+    async with asyncio.timeout(timeout_seconds):
         while True:
             response = await client.get(f"{settings.paddle_ocr_url.rstrip('/')}/{quote(job_id, safe='')}", headers=headers)
             response.raise_for_status()

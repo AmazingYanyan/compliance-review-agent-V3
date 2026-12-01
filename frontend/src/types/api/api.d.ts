@@ -95,6 +95,7 @@ declare namespace Api {
 
     /** 后端返回的原始用户信息 */
     interface RawUserInfo {
+      canManageSystemConfiguration: boolean
       id: number
       displayName: string
       email: string
@@ -102,6 +103,7 @@ declare namespace Api {
 
     /** 用户信息（前端适配层：补齐上游组件依赖的 username / roles / buttons） */
     interface UserInfo {
+      canManageSystemConfiguration: boolean
       id: number
       displayName: string
       email: string

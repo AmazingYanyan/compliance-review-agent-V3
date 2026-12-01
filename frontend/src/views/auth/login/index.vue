@@ -133,7 +133,7 @@
     }
 
     // 拉取公开配置：注册关闭时隐藏「注册」入口
-    authStore.loadAuthConfig()
+    authStore.loadAuthConfig(true)
   })
 
   // 登录

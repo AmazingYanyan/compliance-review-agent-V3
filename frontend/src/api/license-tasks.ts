@@ -36,7 +36,14 @@ export interface LicenseSummary {
   reviewedCount: number
 }
 
+export interface LicenseCreationOptions {
+  subjects: string[]
+  businesses: string[]
+  maxUploadMb: number
+}
+
 export interface LicenseTask extends LicenseSummary {
+  requireRejectionReason: boolean
   revision: number
   error: string | null
   retryAt: string | null
@@ -46,6 +53,14 @@ export interface LicenseTask extends LicenseSummary {
 }
 
 const base = '/api/v1/license-tasks'
+
+export function getLicenseCreationOptions(signal?: AbortSignal) {
+  return request.get<LicenseCreationOptions>({
+    url: base + '/creation-options',
+    signal,
+    showErrorMessage: false
+  })
+}
 
 export function listLicenses(signal?: AbortSignal) {
   return request.get<LicenseSummary[]>({ url: base, signal, showErrorMessage: false })

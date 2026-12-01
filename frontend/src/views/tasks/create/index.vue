@@ -10,7 +10,13 @@
       <p>选择材料主体和业务类型，再上传一张营业执照。</p>
     </header>
 
+    <div v-if="optionsError" class="task-create-error" role="alert">
+      {{ optionsError }}
+      <ElButton text @click="loadOptions">重新加载</ElButton>
+    </div>
+    <p v-else-if="optionsLoading" role="status">正在加载任务选项…</p>
     <ElForm
+      v-if="options"
       ref="formRef"
       class="task-create-form"
       :model="form"
@@ -36,7 +42,7 @@
               @change="resetRequest"
             >
               <ElOption
-                v-for="option in subjectOptions"
+                v-for="option in options.subjects"
                 :key="option"
                 :label="option"
                 :value="option"
@@ -55,7 +61,7 @@
               @change="resetRequest"
             >
               <ElOption
-                v-for="option in businessOptions"
+                v-for="option in options.businesses"
                 :key="option"
                 :label="option"
                 :value="option"
@@ -86,7 +92,7 @@
           <p id="task-upload-hint">{{
             detailsSelected ? '拖拽文件到此处' : '请选择材料主体和业务类型后上传'
           }}</p>
-          <p id="task-file-format">单张 PNG · 最大 10 MB</p>
+          <p id="task-file-format">单张 PNG · 最大 {{ options.maxUploadMb }} MB</p>
           <label
             for="task-license-file"
             class="task-create-button task-create-button--secondary task-file-picker"
@@ -148,12 +154,19 @@
     UploadFilled
   } from '@element-plus/icons-vue'
   import type { FormInstance, FormRules } from 'element-plus'
-  import { createLicense } from '@/api/license-tasks'
+  import {
+    createLicense,
+    getLicenseCreationOptions,
+    type LicenseCreationOptions
+  } from '@/api/license-tasks'
+  import { HttpError } from '@/utils/http/error'
 
   defineOptions({ name: 'TaskCreate' })
 
-  const subjectOptions = ['借款人', '担保人', '质押人']
-  const businessOptions = ['一般授信-简单', '一般授信-复杂', '一般授信-完整']
+  const options = shallowRef<LicenseCreationOptions>()
+  const optionsLoading = ref(false)
+  const optionsError = ref('')
+  const optionsController = new AbortController()
   const form = reactive({ subject: '', business: '' })
   const rules: FormRules<typeof form> = {
     subject: [{ required: true, message: '请选择材料主体', trigger: 'change' }],
@@ -168,8 +181,39 @@
   const submitting = ref(false)
   const submitError = ref('')
   const detailsSelected = computed(() => Boolean(form.subject && form.business))
-  const canChooseFile = computed(() => detailsSelected.value && !submitting.value)
+  const canChooseFile = computed(
+    () =>
+      Boolean(options.value) && !optionsLoading.value && detailsSelected.value && !submitting.value
+  )
   let requestId: string | undefined
+
+  async function loadOptions() {
+    if (optionsLoading.value) return
+    optionsLoading.value = true
+    optionsError.value = ''
+    try {
+      const current = await getLicenseCreationOptions(optionsController.signal)
+      options.value = current
+      if (form.subject && !current.subjects.includes(form.subject)) form.subject = ''
+      if (form.business && !current.businesses.includes(form.business)) form.business = ''
+      if (!form.subject || !form.business) requestId = undefined
+      const file = files.value[0]?.file
+      if (file && file.size > current.maxUploadMb * 1024 * 1024) {
+        files.value = []
+        fileError.value = `图片不能超过 ${current.maxUploadMb} MB，请重新选择文件。`
+        requestId = undefined
+      }
+    } catch (error) {
+      if (!optionsController.signal.aborted) {
+        optionsError.value = error instanceof Error ? error.message : '无法加载任务选项。'
+      }
+    } finally {
+      optionsLoading.value = false
+    }
+  }
+
+  onMounted(loadOptions)
+  onUnmounted(() => optionsController.abort())
 
   function resetRequest() {
     requestId = undefined
@@ -177,18 +221,19 @@
   }
 
   function addFiles(incoming: FileList) {
-    if (!canChooseFile.value) return
+    if (!canChooseFile.value || !options.value) return
+    const { maxUploadMb } = options.value
     const file = incoming.item(0)
     if (
       incoming.length !== 1 ||
       !file ||
       file.size === 0 ||
-      file.size > 10 * 1024 * 1024 ||
+      file.size > maxUploadMb * 1024 * 1024 ||
       !/\.png$/i.test(file.name)
     ) {
       fileError.value = files.value.length
         ? '新文件不符合要求，仍保留原先选中的 PNG。'
-        : '请选择一张非空且不超过 10 MB 的 PNG 营业执照。'
+        : `请选择一张非空且不超过 ${maxUploadMb} MB 的 PNG 营业执照。`
       return
     }
     files.value = [{ id: 0, file }]
@@ -233,6 +278,7 @@
       await router.push({ name: 'LicenseWorkbench', params: { taskId: task.id } })
     } catch (error) {
       submitError.value = error instanceof Error ? error.message : '未能创建任务，请重试。'
+      if (error instanceof HttpError && [413, 422].includes(error.code)) await loadOptions()
     } finally {
       submitting.value = false
     }

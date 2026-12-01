@@ -30,6 +30,7 @@ from app.schemas.auth import (
     UserResponse,
 )
 from app.services import auth_service
+from app.services.system_configuration import REGISTRATION, load_configuration, value_for
 from app.services.registration import EmailAlreadyExistsError, create_user_with_welcome_task
 
 router = APIRouter(prefix="/auth", tags=["认证"])
@@ -62,12 +63,13 @@ def _delete_refresh_cookie(response: Response) -> None:
 
 
 @router.get("/config", response_model=ApiResponse[AuthConfigResponse], summary="公开认证配置")
-async def auth_config() -> dict:
+async def auth_config(session: AsyncSession = Depends(get_db)) -> dict:
     """返回前端所需的公开配置。
 
     目前只有注册开关：前端据此隐藏「注册」入口，直接访问注册页时也给出提示。
     """
-    return success(data={"registrationEnabled": settings.registration_enabled})
+    record = await load_configuration(session)
+    return success(data={"registrationEnabled": value_for(record.overrides, REGISTRATION)})
 
 
 @router.post(
@@ -78,13 +80,14 @@ async def auth_config() -> dict:
 )
 async def register(
     payload: RegisterRequest,
-    response: Response,
+    session: AsyncSession = Depends(get_db),
 ) -> dict:
     """注册新账号。
 
     注册成功返回 HTTP 201，业务 ``code`` 仍为 200。
     """
-    if not settings.registration_enabled:
+    record = await load_configuration(session)
+    if not value_for(record.overrides, REGISTRATION):
         raise AppError(403, "当前环境未开放注册")
 
     try:
