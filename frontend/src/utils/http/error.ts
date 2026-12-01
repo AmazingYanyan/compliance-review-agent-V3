@@ -142,7 +142,8 @@ export function handleError(error: AxiosError<ErrorResponse>): never {
   // 便于前端区分「字段错误 / 凭据错误 / 服务异常」；后端未给消息时回退到内置文案。
   const serverMsg = error.response?.data?.msg
   const message =
-    serverMsg || (statusCode ? getErrorMessage(statusCode) : errorMessage || $t('httpMsg.requestFailed'))
+    serverMsg ||
+    (statusCode ? getErrorMessage(statusCode) : errorMessage || $t('httpMsg.requestFailed'))
   throw new HttpError(message, statusCode || ApiStatus.error, {
     data: error.response.data,
     url: requestConfig?.url,

@@ -41,7 +41,7 @@ export function setupBeforeEachGuard(router: Router): void {
       next: NavigationGuardNext
     ) => {
       try {
-        await handleRouteGuard(to, from, next, router)
+        await handleRouteGuard(to, next)
       } catch (error) {
         console.error('[RouteGuard] 路由守卫处理失败:', error)
         next({ name: 'Exception500' })
@@ -55,9 +55,7 @@ export function setupBeforeEachGuard(router: Router): void {
  */
 async function handleRouteGuard(
   to: RouteLocationNormalized,
-  from: RouteLocationNormalized,
-  next: NavigationGuardNext,
-  router: Router
+  next: NavigationGuardNext
 ): Promise<void> {
   const settingStore = useSettingStore()
   const userStore = useUserStore()
@@ -127,7 +125,7 @@ async function ensureSession(userStore: ReturnType<typeof useUserStore>): Promis
   if (!userStore.accessToken) {
     try {
       await refreshAccessToken()
-    } catch (error) {
+    } catch {
       console.info('[RouteGuard] 无有效会话，跳转登录页')
       userStore.clearSession()
       return false

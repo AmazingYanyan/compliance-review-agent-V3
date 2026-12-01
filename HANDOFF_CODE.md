@@ -424,3 +424,52 @@ ADP 地图差异：任务列表、核对工作台和模拟任务数据属于当�
 - `frontend/src/components/business/pdf-viewer/index.vue`：PdfViewer 接收 source，暴露翻页、缩放和重载，为工作台发出页码、总页数、缩放与加载错误。浏览器在缩放后切材料时复现了未处理的 PDF.js 取消异常。本轮核对 `load`、`renderPages`、`setZoomIndex`、ResizeObserver 和卸载入口。
 - `frontend/src/components/core/tables/art-table/index.vue`：ArtTable 把表格设置或显式 size 传入 ElTable，列表样式按密度容器微调单元格，工具栏可继续切换密度。
 - `frontend/src/assets/styles/core/app.scss`：定义 `.art-table-card`、`.art-full-height` 和 `.el-full-screen`。核对页保留页面全高，由局部预览卡片控制双栏布局。任务列表保留 ArtPageContent 添加的全屏目标。
+
+## 16. 独立审查修复
+
+- `frontend/src/components/business/pdf-viewer/index.vue`：PdfViewer 由 TaskWorkbench 调用，暴露翻页、缩放、重载并向父组件同步状态。涉及 `load`、`renderPages`、`goToPage`、`setZoomIndex` 和容器监听。组件为本项目新增。
+- `frontend/src/views/tasks/workbench/index.vue`：TaskWorkbench 使用 `getTaskById` 和预览 mock，消费 PdfViewer 事件；涉及章程提示、分页可用性和 `activeMaterial` 重置。组件为本项目新增。
+- `frontend/src/mock/tasks.ts`：导出任务、客户及材料类型，提供 `listAllTasks`、`listTasks`、`getTaskById`、`createTask` 等接口给首页、列表和工作台。检查 `load`、`save` 的存储边界与无引用导出。模块为本项目新增。
+- `frontend/src/views/tasks/list/modules/task-create-dialog.vue`：TaskCreateDialog 收集企业名、客户类型并通知父列表创建任务。核对表单提交字段与是否存在上传入口。组件为本项目新增。
+- `frontend/src/store/modules/user.ts`：`useUserStore` 保存当前身份并负责登录态清理，涉及 `getUserInfo`、`setUserInfo`、`logOut`。当前实现对接本项目的后端身份与 refresh 会话。
+- `frontend/eslint.config.mjs`、`frontend/package.json`、`frontend/.husky/{pre-commit,commit-msg}`：pnpm 脚本负责安装与 lint，Git 钩子调用 lint-staged 与 commitlint。检查子目录安装与文件匹配。
+- `.gitignore`、`frontend/.env`、`frontend/vite.config.ts`：Vite 从环境文件读公开构建参数和开发代理配置。核对跟踪范围和缺少文件对干净构建的影响。
+- `frontend/src/router/guards/beforeEach.ts`：导出守卫注册及重置函数，注册函数调用 `handleRouteGuard`，会话检查调用认证 store。修改未使用的形参与会话捕获变量。认证和菜单初始化已经改为本工程静态路由流程。
+- `frontend/src/components/core/layouts/art-screen-lock/index.vue`：ArtScreenLock 从用户 store 读写锁屏状态和会话校验值。上游使用 `VITE_LOCK_ENCRYPT_KEY` 做本地 AES，当前 `handleLock` 和 `verifyPassword` 生成及校验加盐摘要。
+- `frontend/src/components/core/forms/art-wang-editor/index.vue`、`frontend/src/mock/previews.ts`、`frontend/src/utils/http/error.ts`：分别是编辑器组件、材料样例函数、HTTP 错误处理入口。按 lint 报告定点格式化。编辑器与 HTTP 错误工具在上游地图已有入口，模拟预览为项目新增。
+- `frontend/src/views/tasks/list/index.vue`：TaskList 调用 mock 载入筛选、刷新表格和新建任务。核对缓存状态是否随账号切换更新；视图为本项目新增。
+- `frontend/src/types/api/api.d.ts`：认证 API 的 `RawUserInfo`、`UserInfo` 都使用后端数值 ID，任务原型可按该 ID 划分数据。
+- `frontend/src/types/import/auto-imports.d.ts`、`frontend/commitlint.config.cjs`：前者声明 Vite 自动导入的全局标识符，后者供提交消息钩子读取。
+- `frontend/src/views/dashboard/index.vue`：DashboardWorkbench 读取 `listAllTasks` 生成最近任务及统计。改为响应账号和任务数据变化。当前首页已从上游占位页扩展为任务看板。
+- `backend/tests/conftest.py`：pytest 数据库 fixture 使用单独的测试库运行迁移和认证用例。测试前核对是否连接本机及如何清理。此文件仅用于验证。
+- `frontend/src/api/auth.ts`、`frontend/src/utils/http/{index,refresh,status}.ts`：请求客户端和认证 store 使用统一认证包络。生产回归的本地模拟接口按现行契约返回刷新令牌及数值用户 ID。
+
+## 17. 独立审查者第二轮复核
+
+本节记录第二轮只读复核中读过的文件与本轮唯一的代码改动。
+
+- `frontend/.husky/commit-msg`：**本轮唯一改动的文件**。由 `pnpm --dir frontend exec commitlint --edit "$message_file"`
+  改为先 `cd "$root/frontend"` 再 `pnpm exec commitlint --edit "$message_file"`。
+  原因：pnpm 10.32.1 的 `--dir`/`-C` 对 `exec` 不解析目标目录的 `node_modules/.bin`，
+  原写法实测报 `Command "commitlint" not found`（退出码 254），所有提交在 commit-msg 阶段被拒。
+  改后绝对路径与相对路径两个传参分支均验证通过，非法消息与非白名单 type 被正确拒绝。
+  脚本还依赖 `frontend/commitlint.config.cjs`（`@commitlint/config-conventional` + 自定义 `type-enum` 白名单）。
+- `frontend/.husky/pre-commit`：`pnpm --dir frontend run lint:lint-staged` 属于 `run` 子命令，行为正常，**未改动**。
+  `frontend/.husky/_/` 是 husky 生成目录，由 `frontend/.husky/_/.gitignore` 全量忽略，不入库；
+  仓库通过 `core.hooksPath = frontend/.husky/_` 指向它（`.git` 在仓库根，`frontend/` 下没有 `.git`）。
+- `frontend/.husky/_/h`：husky 的 shim，`sh -e "$s" "$@"` 执行 `frontend/.husky/<name>`。
+  其中 `export PATH="node_modules/.bin:$PATH"` 是相对路径，在仓库根无效，因此钩子脚本必须自备
+  pnpm 调用方式（不能用裸 `commitlint`）。
+- `frontend/commitlint.config.cjs`：commitlint 规则文件，约定在 `frontend/` 目录执行时才会被读到。
+- `frontend/package.json`：`prepare` 脚本为 `cd .. && husky frontend/.husky`（从仓库根安装钩子）。
+  devDependencies 含 `@commitlint/cli` ^19.4.1、`@commitlint/config-conventional` ^19.4.1、
+  `lint-staged` ^15.5.2、`commitizen` ^4.3.0；`lint-staged` 按 `*.{js,ts,mjs,mts,tsx}` 与 `*.vue` 等
+  分组执行 `eslint --fix` + `prettier --write`。
+- `frontend/eslint.config.mjs`：`pluginJs.configs.recommended` + `tseslint.configs.recommended` +
+  `pluginVue.configs['flat/essential']` + `eslintPluginPrettierRecommended`；自定义 `quotes: single`、
+  `semi: never`、`no-var`；`no-undef` 对 ts/tsx/vue 关闭。
+- `frontend/.env`（被跟踪）：只含公开构建参数 `VITE_VERSION` / `VITE_PORT` / `VITE_BASE_URL` /
+  `VITE_ACCESS_MODE` / `VITE_WITH_CREDENTIALS` / `VITE_OPEN_ROUTE_INFO`，**不含密钥**；
+  `VITE_LOCK_ENCRYPT_KEY` 已从前端运行时代码和配置移除。
+- `.gitignore`：`!/frontend/.env`、`!/frontend/.env.development`、`!/frontend/.env.production`
+  三条放行规则使 Vite 公共配置随源码分发；`.env` / `.env.*` 仍全局忽略，`!.env.example` 放行样例。

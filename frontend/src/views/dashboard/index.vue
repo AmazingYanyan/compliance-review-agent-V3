@@ -84,17 +84,12 @@
     Reading
   } from '@element-plus/icons-vue'
   import { useI18n } from 'vue-i18n'
-  import { formatTaskTime, listAllTasks, type ReviewTask } from '@/mock/tasks'
+  import { formatTaskTime, listAllTasks } from '@/mock/tasks'
 
   defineOptions({ name: 'DashboardWorkbench' })
 
   const { t } = useI18n()
-  const tasks = shallowRef<ReviewTask[]>([])
-  const refreshTasks = () => {
-    tasks.value = listAllTasks()
-  }
-  onMounted(refreshTasks)
-  onActivated(refreshTasks)
+  const tasks = computed(listAllTasks)
 
   const recentTasks = computed(() =>
     [...tasks.value].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 4)
@@ -128,20 +123,20 @@
     display: grid;
     gap: 24px;
     max-width: 1360px;
-    margin-inline: auto;
     padding: 6px 0 24px;
+    margin-inline: auto;
     color: var(--review-ink);
   }
 
   .review-hero {
     position: relative;
-    isolation: isolate;
-    overflow: hidden;
     min-height: 228px;
     padding: 32px 36px;
-    border-radius: 18px;
+    overflow: hidden;
     color: #fff;
     background: linear-gradient(113deg, #102840 18%, #13394f 62%, #075d59);
+    isolation: isolate;
+    border-radius: 18px;
   }
 
   .review-hero__content {
@@ -150,9 +145,9 @@
   }
 
   .review-hero__product {
-    color: #a5e7da;
     font-size: 13px;
     font-weight: 600;
+    color: #a5e7da;
     letter-spacing: 0.08em;
   }
 
@@ -165,23 +160,23 @@
 
   .review-hero__description {
     margin-top: 10px;
-    color: #d8e7ed;
     font-size: 14px;
     line-height: 1.65;
+    color: #d8e7ed;
   }
 
   .review-hero__action {
     display: inline-flex;
-    align-items: center;
     gap: 12px;
+    align-items: center;
     min-height: 38px;
-    margin-top: 22px;
     padding: 0 15px;
-    border-radius: 8px;
-    background: #b1f1df;
-    color: #083c37;
+    margin-top: 22px;
     font-size: 13px;
     font-weight: 700;
+    color: #083c37;
+    background: #b1f1df;
+    border-radius: 8px;
 
     &:hover {
       background: #d1faee;
@@ -215,24 +210,24 @@
   .review-hero__document {
     position: relative;
     display: grid;
-    align-content: center;
     gap: 11px;
+    align-content: center;
     width: 115px;
     height: 139px;
     padding: 0 21px;
+    font-size: 25px;
+    color: #b1f1df;
+    background: linear-gradient(145deg, #29666a, #173e52 92%);
     border: 1px solid rgb(172 240 228 / 65%);
     border-radius: 15px;
-    background: linear-gradient(145deg, #29666a, #173e52 92%);
     box-shadow:
       13px 13px 0 -2px #1e5e63,
       13px 13px 0 -1px rgb(172 240 228 / 32%);
-    color: #b1f1df;
-    font-size: 25px;
 
     > span {
       height: 2px;
-      border-radius: 1px;
       background: rgb(172 240 228 / 44%);
+      border-radius: 1px;
 
       &:last-of-type {
         width: 66%;
@@ -245,19 +240,19 @@
     right: -23px;
     bottom: -10px;
     display: grid;
+    place-items: center;
     width: 43px;
     aspect-ratio: 1;
-    place-items: center;
-    border-radius: 12px;
-    background: #b1f1df;
     color: #0b514a;
+    background: #b1f1df;
+    border-radius: 12px;
   }
 
   .review-section-heading {
     display: flex;
+    gap: 12px;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
 
     h2 {
       font-size: 17px;
@@ -275,24 +270,24 @@
   .review-metric {
     min-width: 0;
     padding: 16px 18px;
+    background: var(--review-surface);
     border: 1px solid var(--review-line);
     border-radius: 13px;
-    background: var(--review-surface);
 
     dt {
       display: flex;
-      align-items: center;
       gap: 9px;
-      color: var(--review-muted);
+      align-items: center;
       font-size: 13px;
+      color: var(--review-muted);
     }
 
     dd {
       margin: 8px 0 0;
       font-size: 29px;
       font-weight: 700;
-      line-height: 1.2;
       font-variant-numeric: tabular-nums;
+      line-height: 1.2;
     }
   }
 
@@ -300,13 +295,13 @@
   .review-queue__file {
     display: grid;
     flex: none;
+    place-items: center;
     width: 34px;
     height: 34px;
-    place-items: center;
-    border-radius: 9px;
-    background: var(--review-soft);
-    color: var(--review-accent);
     font-size: 17px;
+    color: var(--review-accent);
+    background: var(--review-soft);
+    border-radius: 9px;
   }
 
   .review-metric__icon--pending {
@@ -326,18 +321,18 @@
 
   .review-queue {
     padding: 18px 20px 4px;
+    background: var(--review-surface);
     border: 1px solid var(--review-line);
     border-radius: 14px;
-    background: var(--review-surface);
   }
 
   .review-queue__all {
     display: inline-flex;
-    align-items: center;
     gap: 6px;
-    color: var(--review-accent);
+    align-items: center;
     font-size: 13px;
     font-weight: 600;
+    color: var(--review-accent);
   }
 
   .review-queue__list {
@@ -347,22 +342,22 @@
   .review-queue__row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto minmax(64px, max-content) auto;
-    align-items: center;
     gap: 13px;
+    align-items: center;
     min-height: 61px;
     padding: 8px 4px;
-    border-top: 1px solid var(--review-line);
     color: var(--review-ink);
+    border-top: 1px solid var(--review-line);
 
     &:hover {
-      background: var(--review-canvas);
       color: var(--review-accent);
+      background: var(--review-canvas);
     }
 
     time,
     small {
-      color: var(--review-muted);
       font-size: 12px;
+      color: var(--review-muted);
     }
   }
 
@@ -372,10 +367,10 @@
 
     strong {
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
       font-size: 14px;
       font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   }
 
@@ -389,7 +384,7 @@
     text-align: center;
   }
 
-  @media (max-width: 640px) {
+  @media (width <= 640px) {
     .dashboard-page {
       gap: 18px;
     }
@@ -400,8 +395,8 @@
     }
 
     .review-hero__illustration {
-      opacity: 0.24;
       inset-inline-start: 48%;
+      opacity: 0.24;
       transform: translateX(18%);
     }
 

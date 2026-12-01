@@ -171,8 +171,7 @@ export const useUserStore = defineStore(
       // 跳转到登录页，携带当前路由作为 redirect 参数
       // 已经在登录页时不带 redirect，避免出现嵌套的查询参数
       const currentRoute = router.currentRoute.value
-      const redirect =
-        currentRoute.path !== RoutesAlias.Login ? currentRoute.fullPath : undefined
+      const redirect = currentRoute.path !== RoutesAlias.Login ? currentRoute.fullPath : undefined
       router.push({
         name: 'Login',
         query: redirect ? { redirect } : undefined

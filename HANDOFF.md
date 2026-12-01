@@ -2,7 +2,14 @@
 
 > 工作规则见 `AGENTS.md`。读取优先级：HANDOFF.md → HANDOFF_CODE.md → docs/ADP_MAP.md → 源码；验收记录与阅读清单在 `TEST_TODO.md`，取舍见 `DECISIONS.md`。
 
-## 当前状态（企业级前端改版 · codex/enterprise-review-ui）
+## 当前状态（独立审查修复 · codex/enterprise-review-ui）
+
+- PDF 页数在页面绘制前同步给工作台。提前翻页会在页容器就绪后定位，缩放和适应宽度重新排版时保留当前页。初次加载或渲染失败时清空总页数并可重试。
+- 演示任务和筛选按后端识别的用户 ID 存入浏览器标签页的 sessionStorage。旧缓存没有归属，无从自动迁移。原型仍需后端任务权限控制、上传、OCR 和结论导出才能接入实际业务。
+- Husky 从仓库根安装并在前端目录运行本地检查。Vite 的三份公开配置仍随源码分发，锁屏校验使用本次会话内的加盐摘要。
+- 独立复核已通过，提交前完成公开配置和钩子的复验。验收和本轮阅读清单见 `TEST_TODO.md`。
+
+## 前一阶段（企业级前端改版 · codex/enterprise-review-ui）
 
 - 首页基于现有模拟任务展示四项状态计数和最近四条任务，可直达任务列表及材料核对工作台。首页文案有中英文。
 - 任务列表新增页头、醒目的新建入口、结果计数和状态标记。手机端在企业名称下直接显示状态，表格横向滚动可查看其余列。
@@ -17,7 +24,7 @@
 - 布局：顶部**紧凑任务栏**（企业名 + 客户类型 + 状态 + 任务编号 + 创建时间 + 返回按钮，桌面单行、窄屏换行；长企业名截断并用气泡显示全称），下方**一套**双栏预览区，桌面用满剩余视口高度、两栏各自滚动（已去掉旧的 `clamp(320px,52vh,560px)` 固定高度），390px 上下布局。
 - 原文区按**材料格式**渲染：`image` 直接显示原图；`pages` 沿用 CP8.1 页图序列 + 手动翻页；`pdf` 用 `pdfjs-dist` 渲染真实 PDF（默认适应宽度、连续滚动、当前页/总页数、上一页/下一页、缩放），**Worker 用本地构建产物 `pdf.worker.min.mjs?url`**，开发与生产都可加载。
 - 右侧识别文字与页图解耦（`getOcrPages`）：PDF 样例没有识别结果 → 显示「暂无识别结果」；切材料即清空上一份材料的文字与页码。
-- 数据源仍是前端模拟：`frontend/src/mock/tasks.ts`（sessionStorage 键 `compliance-task-mock-v3`，材料新增 `format` / `source` 字段）+ `frontend/src/mock/previews.ts`。
+- 数据源仍是前端模拟：`frontend/src/mock/tasks.ts`（当时使用 sessionStorage 键 `compliance-task-mock-v3`，材料新增 `format` / `source` 字段）+ `frontend/src/mock/previews.ts`。
 - 样例原件由代码生成（`frontend/scripts/generate-sample-materials.mjs`，无头 Chrome 出图）：`frontend/public/samples/license-scan.png`（900×1400 合成营业执照）与 `frontend/public/samples/charter.pdf`（3 页合成章程，页码醒目）；两者挂在种子 `T2026001` 上（材料 `M2026001-1` PDF / `M2026001-4` PNG）。
 - 附带项：新增 `frontend/src/assets/styles/core/hover.scss`，全局按钮 hover 反馈（上浮 1px + 阴影；文本型按钮只换背景），暗色模式跟随主题变量。
 - 验证：`vue-tsc --noEmit` 0 error；`pnpm build` ✓；浏览器逐项验收全过（截图 `docs/screenshots/cp82-*`）；**最终 SHA 已做干净克隆构建 + 生产产物试跑复验**，记录在 `TEST_TODO.md`（含 pdf.js 依赖 rAF、反向代理须保留 Host 两个环境坑）。
@@ -46,7 +53,7 @@
 
 ## 已知问题
 
-- 样例原件与识别文字都是**合成数据**，不对应任何真实证照；`bbox`、真实页宽高、页码口径待接真实 OCR 后核对。
+- 前端演示用原件与识别文字均为**合成数据**，`docs/files/` 另存公开材料原件；`bbox`、真实页宽高、页码口径待接真实 OCR 后核对。
 - PDF 预览只支持读（滚动 / 翻页 / 缩放），缩略图、旋转、批注、区域高亮留到后续；长 PDF 未做懒渲染与虚拟滚动。
 - 退出只撤销 refresh 会话；已签发的 access token 在 15 分钟内仍可用（无黑名单，D6）。
 - 开发账号密码固定，仅限本地；生产需替换 `JWT_SECRET` 并置 `COOKIE_SECURE=true`。
@@ -56,10 +63,3 @@
 ## 索引
 
 - 已读源码与调用关系：`HANDOFF_CODE.md`；验收记录 / 阅读清单 / 待办：`TEST_TODO.md`；取舍：`DECISIONS.md`；用法：`README.md`；上游结构：`docs/ADP_MAP.md`。
-
-## 企业级前端优化 · 阅读清单
-
-- 第一阶段（定位页面结构与视觉入口，10 个文件）：`frontend/src/views/index/index.vue`、`frontend/src/views/index/style.scss`、`frontend/src/views/dashboard/index.vue`、`frontend/src/views/tasks/list/index.vue`、`frontend/src/views/tasks/list/modules/task-search.vue`、`frontend/src/views/tasks/workbench/index.vue`（模板和样式）、`frontend/src/mock/tasks.ts`（类型与公开接口）、`frontend/src/components/core/layouts/art-menus/art-sidebar-menu/index.vue`（模板）、`frontend/src/components/core/layouts/art-menus/art-sidebar-menu/style.scss`、`frontend/vite.config.ts`（本地验收端口与代理）。
-- 第二阶段（核查表格工具栏、筛选、页面与顶栏集成，6 个文件）：`frontend/src/components/core/tables/art-table-header/index.vue`、`frontend/src/components/core/forms/art-search-bar/index.vue`、`frontend/src/components/core/layouts/art-page-content/index.vue`、`frontend/src/components/core/layouts/art-header-bar/index.vue`、`frontend/src/locales/langs/zh.json`、`frontend/src/locales/langs/en.json`。需要确认全屏工具依赖、窄屏筛选、顶栏的主题切换和工作台文案的语言行为。
-- 第三阶段（1 个文件）：浏览器在 PDF 放大后立即切换材料时捕获到 `RenderingCancelledException`，需读取 `frontend/src/components/business/pdf-viewer/index.vue` 的渲染任务取消与卸载逻辑。
-- 第四阶段（2 个文件）：核对列表升高行距是否兼容表格密度和全屏功能，只读 `frontend/src/components/core/tables/art-table/index.vue` 的密度与样式段和 `frontend/src/assets/styles/core/app.scss` 的表格卡片样式。

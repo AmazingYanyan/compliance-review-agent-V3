@@ -61,7 +61,13 @@ function wrapText(text: string, perLine: number): string[] {
 }
 
 /** 页面外框与页脚 */
-function frame(title: string, subtitle: string, body: string, pageNo: number, total: number): string {
+function frame(
+  title: string,
+  subtitle: string,
+  body: string,
+  pageNo: number,
+  total: number
+): string {
   const content = [
     `<rect width="${PAGE_WIDTH}" height="${PAGE_HEIGHT}" fill="#fbfaf4"/>`,
     `<rect x="26" y="26" width="${PAGE_WIDTH - 52}" height="${PAGE_HEIGHT - 52}" fill="none" stroke="#dcd6c6" stroke-width="2"/>`,
@@ -97,7 +103,9 @@ function buildDocumentPage(options: {
       )
     })
     y += lines.length * 26 + 22
-    parts.push(`<line x1="86" y1="${y - 14}" x2="${PAGE_WIDTH - 86}" y2="${y - 14}" stroke="#e6e0cf" stroke-width="1"/>`)
+    parts.push(
+      `<line x1="86" y1="${y - 14}" x2="${PAGE_WIDTH - 86}" y2="${y - 14}" stroke="#e6e0cf" stroke-width="1"/>`
+    )
   }
 
   // 合成印章
@@ -150,7 +158,9 @@ function buildTablePage(options: {
       )
     })
     y += 34
-    parts.push(`<line x1="60" y1="${y - 26}" x2="840" y2="${y - 26}" stroke="#e6e0cf" stroke-width="1"/>`)
+    parts.push(
+      `<line x1="60" y1="${y - 26}" x2="840" y2="${y - 26}" stroke="#e6e0cf" stroke-width="1"/>`
+    )
   })
 
   return frame(options.title, options.subtitle, parts.join(''), options.pageNo, options.total)
@@ -261,7 +271,11 @@ const financialPage3 = {
 }
 
 /** 表格页的模拟 OCR 文字 */
-function buildTableText(page: { title: string; headers: string[]; rows: string[][] }, pageNo: number, total: number): string {
+function buildTableText(
+  page: { title: string; headers: string[]; rows: string[][] },
+  pageNo: number,
+  total: number
+): string {
   const lines: string[] = [
     page.title,
     '（合成样例数据，仅供演示）',

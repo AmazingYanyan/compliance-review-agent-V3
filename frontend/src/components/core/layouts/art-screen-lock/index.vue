@@ -117,9 +117,6 @@
   // 国际化
   const { t } = useI18n()
 
-  // 环境变量
-  const ENCRYPT_KEY = import.meta.env.VITE_LOCK_ENCRYPT_KEY
-
   // Store
   const userStore = useUserStore()
   const { info: userInfo, lockPassword, isLock } = storeToRefs(userStore)
@@ -322,16 +319,12 @@
   }
 
   // 工具函数
+  const hashPassword = (password: string, salt: string) =>
+    CryptoJS.SHA256(`${salt}:${password}`).toString()
+
   const verifyPassword = (inputPassword: string, storedPassword: string): boolean => {
-    try {
-      const decryptedPassword = CryptoJS.AES.decrypt(storedPassword, ENCRYPT_KEY).toString(
-        CryptoJS.enc.Utf8
-      )
-      return inputPassword === decryptedPassword
-    } catch (error) {
-      console.error('密码解密失败:', error)
-      return false
-    }
+    const [salt, digest] = storedPassword.split(':')
+    return Boolean(salt && digest === hashPassword(inputPassword, salt))
   }
 
   // 事件处理函数
@@ -353,9 +346,9 @@
 
     await formRef.value.validate((valid, fields) => {
       if (valid) {
-        const encryptedPassword = CryptoJS.AES.encrypt(formData.password, ENCRYPT_KEY).toString()
+        const salt = CryptoJS.lib.WordArray.random(16).toString()
+        userStore.setLockPassword(`${salt}:${hashPassword(formData.password, salt)}`)
         userStore.setLockStatus(true)
-        userStore.setLockPassword(encryptedPassword)
         visible.value = false
         formData.password = ''
       } else {

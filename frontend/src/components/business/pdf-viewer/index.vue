@@ -74,7 +74,7 @@
   /** 缩放档位（相对「适应宽度」的倍率） */
   const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
   /** 「适应宽度」所在的档位下标 */
-  const FIT_ZOOM_INDEX = 2
+  const FIT_ZOOM_INDEX = ZOOM_LEVELS.indexOf(1)
   /** 页面左右留白 */
   const PAGE_GAP = 12
   /** 判断「当前页」的偏移阈值 */
@@ -131,6 +131,8 @@
   function releaseDocument(): void {
     cancelRender()
     window.clearTimeout(resizeTimer)
+    cancelAnimationFrame(scrollRaf)
+    scrollRaf = 0
 
     const task = loadingTask
     loadingTask = null
@@ -140,8 +142,11 @@
   }
 
   function reportLoadError(error: unknown): void {
+    releaseDocument()
+    totalPages.value = 0
     loading.value = false
     errorMessage.value = error instanceof Error ? error.message : String(error)
+    emit('total-change', 0)
     emit('load-error', errorMessage.value)
   }
 
@@ -153,6 +158,9 @@
     pageSizes.value = []
     totalPages.value = 0
     currentPage.value = 1
+    emit('total-change', 0)
+    emit('page-change', currentPage.value)
+    emit('zoom-change', zoomRatio.value)
 
     if (!props.source) {
       reportLoadError('缺少 PDF 文件地址')
@@ -176,22 +184,18 @@
       await nextTick()
       if (loadingTask !== task) return
 
-      await renderPages()
-      if (loadingTask !== task) return
-
       emit('total-change', totalPages.value)
-      emit('page-change', currentPage.value)
-      emit('zoom-change', zoomRatio.value)
+      await renderPages()
     } catch (error) {
       if (loadingTask === task) reportLoadError(error)
     }
   }
 
   /** 只允许最新一轮渲染更新画布 */
-  async function renderPages(): Promise<boolean> {
+  async function renderPages(): Promise<void> {
     const pdf = doc
     const scroller = scrollerRef.value
-    if (!pdf || !scroller) return false
+    if (!pdf || !scroller) return
 
     cancelRender()
     const revision = renderRevision
@@ -204,7 +208,7 @@
       const sizes: typeof pageSizes.value = []
       for (let pageNo = 1; pageNo <= pdf.numPages; pageNo++) {
         const page = await pdf.getPage(pageNo)
-        if (revision !== renderRevision) return false
+        if (revision !== renderRevision) return
         const viewport = page.getViewport({ scale })
         sizes.push({
           pageNo,
@@ -214,11 +218,14 @@
       }
       pageSizes.value = sizes
       await nextTick()
-      if (revision !== renderRevision) return false
+      if (revision !== renderRevision) return
+
+      // 等页容器就绪后执行提前请求的翻页，并在重新排版后保留当前页。
+      goToPage(currentPage.value, 'instant')
 
       for (const { pageNo } of sizes) {
         const page = await pdf.getPage(pageNo)
-        if (revision !== renderRevision) return false
+        if (revision !== renderRevision) return
         const canvas = canvasEls.get(pageNo)
         if (!canvas) continue
 
@@ -227,13 +234,11 @@
         canvas.height = Math.max(Math.floor(viewport.height), 1)
         renderTask = page.render({ canvas, viewport })
         await renderTask.promise
-        if (revision !== renderRevision) return false
+        if (revision !== renderRevision) return
         renderTask = null
       }
-
-      return true
     } catch (error) {
-      if (revision !== renderRevision) return false
+      if (revision !== renderRevision) return
       renderTask = null
       throw error
     }
@@ -277,7 +282,10 @@
 
     if (scroller && el) {
       const top =
-        el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+        el.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top +
+        scroller.scrollTop -
+        PAGE_GAP
       scroller.scrollTo({ top, behavior })
     }
 
@@ -292,11 +300,9 @@
     const next = Math.min(Math.max(index, 0), ZOOM_LEVELS.length - 1)
     if (next === zoomIndex.value) return
 
-    const anchor = currentPage.value
     zoomIndex.value = next
     emit('zoom-change', zoomRatio.value)
-
-    if (await renderPages()) goToPage(anchor, 'auto')
+    await renderPages()
   }
 
   /** 放大 */
@@ -339,7 +345,6 @@
   })
 
   onBeforeUnmount(() => {
-    if (scrollRaf) cancelAnimationFrame(scrollRaf)
     observer?.disconnect()
     observer = null
     releaseDocument()
@@ -376,26 +381,27 @@
   .pdf-viewer__scroller {
     flex: 1;
     min-height: 0;
+    padding: 12px;
     overflow: auto;
+    background: var(--art-gray-100);
+
     /* 预留滚动条位置，避免出现/消失时反复重排 */
     scrollbar-gutter: stable;
-    padding: 12px;
-    background: var(--art-gray-100);
   }
 
   .pdf-viewer__pages {
     display: flex;
     flex-direction: column;
-    align-items: center;
     gap: 12px;
+    align-items: center;
     width: max-content;
     min-width: 100%;
   }
 
   .pdf-viewer__page {
+    overflow: hidden;
     background: #fff;
     box-shadow: 0 1px 4px rgb(0 0 0 / 12%);
-    overflow: hidden;
   }
 
   .pdf-viewer__canvas {

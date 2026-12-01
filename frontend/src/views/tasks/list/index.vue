@@ -87,6 +87,7 @@
 <script setup lang="ts">
   import { ArrowRight, OfficeBuilding, Plus } from '@element-plus/icons-vue'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
+  import { useUserStore } from '@/store/modules/user'
   import {
     CUSTOMER_TYPE_TEXT,
     TASK_STATUS_TEXT,
@@ -231,21 +232,26 @@
     router.push({ name: 'TaskWorkbench', params: { taskId: row.id } })
   }
 
-  onMounted(() => {
-    // 恢复上次离开列表时的搜索与筛选条件
-    searchForm.value = getListQuery()
-    refreshData()
-  })
+  const userStore = useUserStore()
+  watch(
+    () => userStore.getUserInfo.id,
+    () => {
+      // 恢复上次离开列表时的搜索与筛选条件
+      searchForm.value = getListQuery()
+      refreshData()
+    },
+    { immediate: true }
+  )
 </script>
 
 <style lang="scss" scoped>
   .task-list-page {
     display: grid;
-    align-content: start;
     gap: 18px;
+    align-content: start;
     max-width: 1360px;
-    margin-inline: auto;
     padding: 14px 0 24px;
+    margin-inline: auto;
     color: var(--review-ink);
   }
 
@@ -257,9 +263,9 @@
 
   .task-list-heading {
     display: flex;
+    gap: 16px;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
 
     h1 {
       font-size: clamp(23px, 3vw, 31px);
@@ -269,9 +275,9 @@
 
     p {
       margin-top: 7px;
-      color: var(--review-muted);
       font-size: 13px;
       line-height: 1.65;
+      color: var(--review-muted);
     }
   }
 
@@ -284,21 +290,21 @@
     --el-button-active-border-color: #09453f;
 
     min-height: 38px;
-    border-radius: 8px;
     font-weight: 600;
+    border-radius: 8px;
   }
 
   .task-list-filter,
   .task-list-results {
     min-width: 0;
+    background: var(--review-surface);
     border: 1px solid var(--review-line);
     border-radius: 13px;
-    background: var(--review-surface);
   }
 
   .task-list-filter :deep(.art-search-bar) {
-    border: 0;
     background: transparent;
+    border: 0;
     box-shadow: none;
   }
 
@@ -329,8 +335,8 @@
   .task-list-results__title {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
     gap: 9px;
+    align-items: center;
 
     h2 {
       font-size: 16px;
@@ -339,27 +345,27 @@
   }
 
   .task-list-count {
-    color: var(--review-muted);
     font-size: 12px;
+    color: var(--review-muted);
     white-space: nowrap;
   }
 
   .task-company {
     display: flex;
-    align-items: center;
     gap: 10px;
+    align-items: center;
   }
 
   .task-company__icon {
     display: grid;
     flex: none;
+    place-items: center;
     width: 35px;
     height: 35px;
-    place-items: center;
-    border-radius: 9px;
-    background: var(--review-soft);
-    color: var(--review-accent);
     font-size: 17px;
+    color: var(--review-accent);
+    background: var(--review-soft);
+    border-radius: 9px;
   }
 
   .task-company__details {
@@ -369,10 +375,10 @@
   }
 
   .task-company__name {
-    color: var(--review-ink);
     font-size: 14px;
     font-weight: 600;
     line-height: 1.45;
+    color: var(--review-ink);
     overflow-wrap: anywhere;
 
     &:hover {
@@ -409,15 +415,15 @@
     padding: 24px 0;
   }
 
-  @media (max-width: 640px) {
+  @media (width <= 640px) {
     .task-list-page {
       gap: 13px;
       padding-top: 6px;
     }
 
     .task-list-heading {
-      align-items: flex-start;
       gap: 8px;
+      align-items: flex-start;
     }
 
     .task-list-create {

@@ -360,3 +360,111 @@ CP8.1 补充的坑：
 2. **真实 PDF 接 OCR 后**：单独核对「OCR 页图」与「PDF.js 渲染页」的页码口径、页面方向（旋转 / 竖排）、可见区域是否一致；两者对齐后才验收区域高亮。
 3. **页码口径**：OCR 返回的页码与 PDF.js 的 `numPages` 是否从 1 开始、同序；本页 PDF 样例 3 页、页脚写明「第 N 页 / 共 3 页」。
 4. **Worker 产物**：生产构建里 Worker 是独立 chunk（`dist/assets/pdf.worker.min-*.mjs`），后续若改 CDN / 离线包策略需重跑本表 ⑥。
+
+## 2026-12-01 · 企业级前端改版验收与独立审查修复
+
+独立审查基线为 `e4a8700`。报告复跑确认前端构建通过、后端 15 项测试通过；交接记录载明上一轮在 1440px 与 390px 检查首页、列表、筛选与新建任务、PDF 翻页和缩放、切材料以及容器变化。
+
+### 企业级前端优化 · 阅读清单
+
+- 第一阶段（定位页面结构与视觉入口，10 个文件）：`frontend/src/views/index/index.vue`、`frontend/src/views/index/style.scss`、`frontend/src/views/dashboard/index.vue`、`frontend/src/views/tasks/list/index.vue`、`frontend/src/views/tasks/list/modules/task-search.vue`、`frontend/src/views/tasks/workbench/index.vue`（模板和样式）、`frontend/src/mock/tasks.ts`（类型与公开接口）、`frontend/src/components/core/layouts/art-menus/art-sidebar-menu/index.vue`（模板）、`frontend/src/components/core/layouts/art-menus/art-sidebar-menu/style.scss`、`frontend/vite.config.ts`（本地验收端口与代理）。
+- 第二阶段（核查表格工具栏、筛选、页面与顶栏集成，6 个文件）：`frontend/src/components/core/tables/art-table-header/index.vue`、`frontend/src/components/core/forms/art-search-bar/index.vue`、`frontend/src/components/core/layouts/art-page-content/index.vue`、`frontend/src/components/core/layouts/art-header-bar/index.vue`、`frontend/src/locales/langs/zh.json`、`frontend/src/locales/langs/en.json`。需要确认全屏工具依赖、窄屏筛选、顶栏的主题切换和工作台文案的语言行为。
+- 第三阶段（1 个文件）：浏览器在 PDF 放大后立即切换材料时捕获到 `RenderingCancelledException`，需读取 `frontend/src/components/business/pdf-viewer/index.vue` 的渲染任务取消与卸载逻辑。
+- 第四阶段（2 个文件）：核对列表升高行距是否兼容表格密度和全屏功能，只读 `frontend/src/components/core/tables/art-table/index.vue` 的密度与样式段和 `frontend/src/assets/styles/core/app.scss` 的表格卡片样式。
+
+### 独立审查修复 · 阅读清单
+
+- 第一阶段（5 个文件）核对 PDF 事件、渲染和任务原型交互，以及会话边界。读取 `frontend/src/components/business/pdf-viewer/index.vue`、`frontend/src/views/tasks/workbench/index.vue`、`frontend/src/mock/tasks.ts`、`frontend/src/views/tasks/list/modules/task-create-dialog.vue`、`frontend/src/store/modules/user.ts` 的相关段落。
+- 第二阶段（最多 13 个文件）核对 lint、钩子与公开环境配置。读取 `frontend/eslint.config.mjs`、`frontend/package.json`、`frontend/.husky/pre-commit`、`frontend/.husky/commit-msg`、`.gitignore`、`frontend/.env`（仅变量名）、`frontend/vite.config.ts`、`frontend/src/router/guards/beforeEach.ts`、`frontend/src/components/core/forms/art-wang-editor/index.vue`、`frontend/src/mock/previews.ts`、`frontend/src/utils/http/error.ts`，以及按变量引用定位的锁屏和样式入口（最多 2 个）。
+- 第三阶段（4 个文件）核对列表缓存和账号切换的调用链，以及自动导入配置生成和提交消息钩子。补读 `frontend/src/views/tasks/list/index.vue`、`frontend/src/types/api/api.d.ts`（用户 ID）、`frontend/src/types/import/auto-imports.d.ts`（生成声明格式）、`frontend/commitlint.config.cjs`。
+- 第四阶段（2 个文件）核对测试数据库隔离方式和首页实时状态。读取 `backend/tests/conftest.py` 的数据库 fixture 及 `frontend/src/views/dashboard/index.vue` 的任务读取段。
+- 验收补读（4 个文件）定位模拟 API 与前端契约。检查 `frontend/src/api/auth.ts`、`frontend/src/utils/http/index.ts`、`frontend/src/utils/http/refresh.ts` 与 `frontend/src/utils/http/status.ts` 的响应检查。
+
+### 本轮验收结果
+
+| 验收项 | 结果 |
+| --- | --- |
+| 前端构建与 ESLint | `pnpm --dir frontend build`（含 vue-tsc）与 `pnpm --dir frontend lint` 均通过。锁屏共享密钥变量已从当前源码、环境文件和生产产物移除。 |
+| 后端回归 | `backend/.venv/bin/python -m pytest -q` 在本机独立测试库运行，15 项通过。 |
+| PDF 就绪时序 | Chrome 加载生产产物，在页码显示为 1 / 3 且 canvas 为 0 时触发下一页与放大。验证实际定位至第 2 页且画布绘制完成，倍率为 125%。 |
+| PDF 适应宽度与切材料 | Chrome 1440px 与 430px 下验证。恢复 100% 后，画布宽度与容器内容宽度误差不超过 2px，PDF 容器无横向溢出。放大后立即切材料，原图与文字正常显示，控制台无未捕获异常。 |
+| PDF 失败恢复 | 模拟 PDF 请求返回 404，确认出现错误态、页码为空、下一页禁用。恢复文件后点击重试，预览和按钮恢复。 |
+| 同一标签页账号切换 | 用临时模拟认证服务给 A、B 返回不同用户 ID。A 新建任务后可见演示上传提示；B 只见 4 条种子任务，直达 A 的链接显示任务不存在。切回 A 后恢复原任务。 |
+| 锁屏 | 生产构建使用错误 PIN 保持锁屏，正确 PIN 解锁。 |
+| Git 钩子 | 在临时仓库运行安装脚本和实际 pre-commit，验证本轮前端文件的 staged 检查完成。commit-msg 接受有效消息，拒绝无效消息，兼容绝对和相对路径。当前检出已安装钩子，未使用提交来测试。 |
+
+### 报告条目取舍
+
+- P1-1 只修复原型中实际存在的同标签页串账号与上传指引。任务接口、材料存储、OCR 和结论导出属于产品功能建设。不同设备各自的 sessionStorage 不共享数据。
+- P1-3 修复总页数受画布绘制阻塞，同时保留提前翻页请求和失败重试。
+- P2-1 至 P2-3 完成钩子、lint、公开 Vite 配置与三个无引用导出的处理。P2-2 保留干净检出所需的公开环境文件。
+- P2-5 补齐验收、设计决定和阅读清单归档。
+- P2-6 中适应宽度只扣除一次两侧各 12px 的内边距，Chrome 验证宽度正常。ResizeObserver 在 `onMounted` 中先创建，再开始异步载入，窄屏改变宽度后会重新排版。缩放事件表示倍率实际发生变化，同档无需重复发出；适应宽度档按倍率 1 查找，初始页码和倍率由子组件在载入时同步。
+- OCR 凭证沿用工作区既有脱敏改动。真实公开材料、演示样例、截图、CI 与部署配置沿审查报告当前范围处理。
+
+## 2026-12-01 · 独立审查者复核（第二轮）
+
+以独立审查者身份对修复方汇报的 24 项工作区改动做只读复核，除下述一处缺陷外未修改任何业务代码。
+
+### 复核结果
+
+| 复核项 | 方法 | 结果 |
+| --- | --- | --- |
+| 前端生产构建 | `cd frontend && pnpm build` | **通过**，`✓ built in 11.64s`，类型检查 0 error |
+| 后端测试 | `cd backend && .venv/bin/python -m pytest -q` | **通过**，`15 passed in 2.90s` |
+| ESLint | `cd frontend && pnpm lint` | **通过**，0 error（13 个历史 error 已清零） |
+| Husky 安装 | `git config --local --get core.hooksPath` | `frontend/.husky/_`，`frontend/.husky/_/` 钩子文件齐全 |
+| P1-3 总页数提前 emit | 读 `pdf-viewer/index.vue` 的 `load` / `renderPages` / `reportLoadError` | **成立**：`emit('total-change', totalPages.value)` 位于 `await renderPages()` 之前；失败路径补 `totalPages.value = 0` + `emit('total-change', 0)`，父组件 `hasSource` 随之转 false，翻页/缩放按钮禁用 |
+| 提前翻页与缩放保页 | 读 `renderPages` 末尾与 `setZoomIndex` | **成立**：`renderPages` 在 `pageSizes.value = sizes; await nextTick()` 之后调用 `goToPage(currentPage.value, 'instant')`；`setZoomIndex` 已移除原 anchor 逻辑，统一由该行保页 |
+| P1-1 账号隔离 | 读 `mock/tasks.ts` 的 `getAccountState` 与 `views/tasks/list/index.vue` | **成立**：存储键改为 `compliance-task-mock-v3:${userId}`；列表页由 `onMounted` 改为 `watch(() => userStore.getUserInfo.id, ..., { immediate: true })` |
+| P2-3 死代码 | `git diff frontend/src/mock/tasks.ts` | **成立**：`TASK_STATUS_TAG`、`MATERIAL_TYPE_TEXT`、`getTaskMaterials` 已删除，lint 无未引用告警 |
+| 锁屏加盐摘要 | 读 `art-screen-lock/index.vue` | **成立**：`CryptoJS.lib.WordArray.random(16)` 生成盐，`SHA256(salt:password)` 存储；当前前端运行时代码和配置中无 `VITE_LOCK_ENCRYPT_KEY` 引用；`user` store 的 persist `pick` 仅 `['language']`，锁屏摘要不落 localStorage |
+| P2-2 环境文件 | `git ls-files frontend/.env*` + `cat frontend/.env` | 三份 Vite 公共配置均被跟踪且**只含公开参数**（版本号、端口、baseURL、访问模式、携带 Cookie、路由开关），无密钥 |
+
+### 发现并修复的缺陷：commit-msg 钩子无法执行 commitlint
+
+- **现象**：在真实检出上执行 `git commit`，pre-commit 阶段通过，但 commit-msg 阶段失败：
+  `ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL Command "commitlint" not found`，husky 报
+  `commit-msg script failed (code 254)`，**所有提交都会被拒绝**。
+- **根因**：`pnpm --dir frontend exec commitlint` 在 pnpm 10.32.1 下**不解析** `--dir` 目标目录下的
+  `node_modules/.bin`；`pnpm --dir frontend run <script>` 正常、`exec` 不正常。实测对照：
+  `pnpm --dir frontend exec commitlint --version` 与 `pnpm -C frontend exec commitlint --version` 均报找不到，
+  仅 `cd frontend && pnpm exec commitlint --version` 正常输出 `@commitlint/cli@19.8.1`。
+  `commitlint` 本身已安装（`frontend/node_modules/.bin/commitlint` 存在），配置 `frontend/commitlint.config.cjs` 齐备。
+- **修复**：改 `frontend/.husky/commit-msg`，切到 `frontend` 目录后再执行 `pnpm exec commitlint`。
+- **修复后验证**：
+  - 绝对路径传参 + 合法信息 → 退出码 0
+  - 相对路径传参（模拟 git 传 `.git/COMMIT_EDITMSG`）+ 合法信息 → 退出码 0
+  - 非法信息 → 退出码 1，报 `subject may not be empty` / `type may not be empty`
+  - 非白名单 type（`wibble:`）→ 被 `type-enum` 拒绝，确认 `frontend/commitlint.config.cjs` 的自定义规则生效
+  - 带 scope 合法信息（`feat(scope): ...`）→ 退出码 0
+  - 真实 `git commit` 端到端：pre-commit 走通 lint-staged，commit-msg 放行，提交成功
+- **说明**：修复方此前的验收记录写的是「在临时仓库运行安装脚本和实际 pre-commit」，
+  并注明「当前检出已安装钩子，未使用提交来测试」。该临时仓库方式未暴露 `--dir` 与 `exec` 的组合问题，
+  因此「Git 钩子通过验证」这一结论当时并不成立。
+
+### 已复核的公开配置取舍
+
+- **P2-2 与审查建议不一致**：审查报告建议移除 `frontend/.env` 的跟踪并改用 `.env.example`；
+  修复方选择保留三份 Vite 公共配置随源码分发，`.gitignore` 保留 `!/frontend/.env` 等三条放行规则。
+  经核验这三份文件不含密钥，**不影响安全交付**，因此接受 D42 的取舍，保留可直接构建的公开配置。
+  历史提交中曾出现的 `VITE_LOCK_ENCRYPT_KEY` 仍在 git 历史里（未做历史重写）。
+
+### 本轮复核的操作副作用说明
+
+为验证 pre-commit 的自动修复，审查者提交了带引号格式问题的探针（`70ef1ad`，
+仅含临时文件 `frontend/src/__hook_probe__.ts`）。该提交里的引号已自动修正。该提交已通过 `git update-ref` 原子回退，
+探针文件已从索引与工作区清除。最终状态核验：HEAD 回到 `e4a8700`、暂存区为空、
+24 项工作区改动完整保留。提交前确认没有 Git 引用包含探针，reflog 仍保有这次本地操作记录。
+
+### 未覆盖
+
+- 浏览器运行时回归未在本轮复跑（工具受限）：任务隔离、PDF 提前翻页与缩放、加载失败后重试、
+  锁屏密码校验仍以修复方在 `TEST_TODO.md` 中的 Chrome 实测记录为准。
+- 正式任务后端、材料上传、OCR、报告导出属后续功能建设，不在本轮范围。
+
+### 提交前复核 · 阅读清单
+
+- 核对 `frontend/.husky/commit-msg`、`frontend/.husky/pre-commit`、`frontend/package.json`（钩子配置）、`.gitignore`、三份 `frontend/.env*`（仅跟踪的公共配置）、`docs/files/Paddle OCR python调用案例.md`（只检查新增内容是否脱敏）。共 8 个文件。
+
+在当前检出直接执行 commit-msg，合法提交消息通过绝对和相对路径两种调用，非法 type 被配置中的白名单拒绝。

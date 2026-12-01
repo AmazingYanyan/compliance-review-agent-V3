@@ -273,10 +273,10 @@
 - **代价**：依赖 `art-full-height` + `art-table-card` 的 flex 链，`.el-card__body` 需改成 flex 列；
   ≤640px 时 `art-full-height` 会退化为 `height:auto`，窄屏改为整页滚动 + 面板内滚。
 
-### D36 · 样例原件由代码生成（无头 Chrome），纯合成、不碰真实材料
+### D36 · 前端演示原件由无头 Chrome 生成
 - **选择**：新增 `frontend/scripts/generate-sample-materials.mjs`，用本机 Chrome 的
   `--screenshot` / `--print-to-pdf` 生成 `frontend/public/samples/license-scan.png`（900×1400）与
-  `frontend/public/samples/charter.pdf`（3 页）；产物与脚本一起入库。
+  `frontend/public/samples/charter.pdf`（3 页）；产物与脚本一起入库。`docs/files/` 另存公开材料原件。
 - **原因**：任务要求「PDF 由代码生成，各页放不同虚构文字和醒目页码」「交付样例文件及生成方式」，
   并明确不得读取旧工作区的 PDF、客户材料或 OCR 报文。`sips` 不支持 SVG 输入、Python 无 PIL，
   无头 Chrome 是本机唯一可用的出图链路。
@@ -289,3 +289,39 @@
   逐个加类成本高且容易漏。ADP 已有 `motion.scss`（按压反馈）与 `--art-hover-color` 变量可复用。
 - **代价**：Element Plus 的按钮样式是独立 CSS chunk、加载更晚，需把选择器提到
   `.el-button.el-button:where(...)` 才能压过它的 `transition`；同时用 `:where()` 保证不覆盖 `.motion-press` 的按压缩放。
+
+### D38 · 改版沿用紧凑任务栏与双栏预览
+
+- **选择**：沿用 D35 的桌面双栏与窄屏上下布局。材料标签独立于预览区，同一套工具栏控制当前材料。
+- **原因**：切换材料时可以保留稳定的操作位置和原文、识别文字的对应关系。
+
+### D39 · 列表和工作台用颜色和文案表示任务状态
+
+- **选择**：状态使用统一的色点和可见文字。窄屏在企业名称下显示状态。
+- **原因**：移动端即使状态列在横向滚动区域外，仍能直接看见状态文案。
+
+### D40 · PDF 以滚动容器宽度适配并独立同步文档状态
+
+- **选择**：从容器宽度扣除左右内边距后计算适配比例。文档就绪后先通知总页数，页容器创建后处理提前请求的翻页。过期渲染由原有版本检查取消。
+- **原因**：画布绘制耗时随页数增长，页码和翻页意图可以在绘制前同步。
+
+### D41 · 演示任务按用户保存
+
+- **选择**：用经认证的用户 ID 划分标签页内的模拟任务与筛选。旧的无归属缓存保留在原存储键，运行时从各自的新键读取。
+- **原因**：同一标签页切换账号时需要避免显示另一账号创建的任务。演示缓存没有可信的归属记录可以迁移。
+
+### D42 · Vite 公共配置随源码分发，锁屏仅保存会话校验值
+
+- **选择**：明确放行三个需要随源码分发的 Vite 配置文件，继续忽略本地环境覆盖。锁屏保存内存中的随机盐和摘要。
+- **原因**：干净检出可以直接构建。浏览器中的共享 AES 密钥公开可见，内存校验值已足够实现当前锁屏交互。
+
+### D43 · commit-msg 钩子切目录后执行 commitlint
+
+- **选择**：`frontend/.husky/commit-msg` 先 `cd "$root/frontend"`，再执行 `pnpm exec commitlint --edit "$message_file"`，
+  不再使用 `pnpm --dir frontend exec commitlint`。
+- **原因**：pnpm 10.32.1 的 `--dir` / `-C` 只对 `run` 子命令生效，`exec` 不会在目标目录下解析
+  `node_modules/.bin`，实测报 `Command "commitlint" not found`（退出码 254），导致所有提交在
+  commit-msg 阶段被拒。`cd` 后执行既能拿到 `frontend/node_modules/.bin/commitlint`，
+  也能让 commitlint 读到 `frontend/commitlint.config.cjs` 的自定义 `type-enum` 白名单。
+- **代价**：钩子依赖仓库内 `frontend/` 目录名，若调整前端目录位置需同步修改该脚本。
+  `pre-commit` 用的 `pnpm --dir frontend run lint:lint-staged` 属于 `run`，行为正常，未改动。
