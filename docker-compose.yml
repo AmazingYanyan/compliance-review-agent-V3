@@ -22,6 +22,7 @@ services:
   # 迁移 + Procrastinate 队列表初始化，只在启动时跑一次
   migrate:
     image: v3-backend
+    pull_policy: never
     container_name: compliance-migrate
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-compliance}:${POSTGRES_PASSWORD:-compliance}@db:5432/${POSTGRES_DB:-compliance}
@@ -35,6 +36,8 @@ services:
     restart: "no"
 
   backend:
+    image: v3-backend
+    pull_policy: never
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -67,6 +70,7 @@ services:
 
   worker:
     image: v3-backend
+    pull_policy: never
     container_name: compliance-worker
     restart: unless-stopped
     environment:

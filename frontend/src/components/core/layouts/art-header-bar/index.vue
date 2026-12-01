@@ -109,23 +109,17 @@
         </ArtIconButton>
 
         <!-- 设置按钮 -->
-        <div v-if="shouldShowSettings">
-          <ElPopover :visible="showSettingGuide" placement="bottom-start" :width="190" :offset="0">
-            <template #reference>
-              <div class="flex-cc">
-                <ArtIconButton icon="ri:settings-line" class="setting-btn" @click="openSetting" />
-              </div>
-            </template>
-            <template #default>
-              <p
-                >{{ $t('topBar.guide.title')
-                }}<span :style="{ color: systemThemeColor }"> {{ $t('topBar.guide.theme') }} </span
-                >、 <span :style="{ color: systemThemeColor }"> {{ $t('topBar.guide.menu') }} </span
-                >{{ $t('topBar.guide.description') }}
-              </p>
-            </template>
-          </ElPopover>
-        </div>
+        <ArtIconButton
+          v-if="shouldShowSettings"
+          icon="ri:settings-line"
+          class="setting-btn"
+          role="button"
+          tabindex="0"
+          aria-label="界面设置"
+          @click="openSetting"
+          @keydown.enter.prevent="openSetting"
+          @keydown.space.prevent="openSetting"
+        />
 
         <!-- 主题切换按钮 -->
         <ArtIconButton
@@ -185,14 +179,7 @@
     fastEnterMinWidth: headerBarFastEnterMinWidth
   } = useHeaderBar()
 
-  const {
-    effectiveMenuOpen: menuOpen,
-    systemThemeColor,
-    showSettingGuide,
-    menuType,
-    isDark,
-    tabStyle
-  } = storeToRefs(settingStore)
+  const { effectiveMenuOpen: menuOpen, menuType, isDark, tabStyle } = storeToRefs(settingStore)
 
   const { menuList } = storeToRefs(menuStore)
 
@@ -253,11 +240,6 @@
    */
   const openSetting = (): void => {
     mittBus.emit('openSetting')
-
-    // 隐藏设置引导提示
-    if (showSettingGuide.value) {
-      settingStore.hideSettingGuide()
-    }
   }
 
   /**

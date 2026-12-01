@@ -18,9 +18,9 @@
             label-position="top"
             class="auth-form"
             :disabled="loading"
-            @keyup.enter="handleSubmit"
+            @submit.prevent="handleSubmit"
           >
-            <ElFormItem prop="email">
+            <ElFormItem label="邮箱" prop="email">
               <ElInput
                 class="custom-height"
                 :placeholder="$t('login.placeholder.email')"
@@ -34,7 +34,7 @@
               </ElInput>
             </ElFormItem>
 
-            <ElFormItem prop="password">
+            <ElFormItem label="密码" prop="password">
               <ElInput
                 class="custom-height"
                 :placeholder="$t('login.placeholder.password')"
@@ -65,8 +65,8 @@
                 class="w-full custom-height motion-press"
                 type="primary"
                 :loading="loading"
-                :disabled="loading"
-                @click="handleSubmit"
+                :disabled="loading || !hasCredentials"
+                native-type="submit"
               >
                 {{ $t('login.btnText') }}
               </ElButton>
@@ -112,6 +112,8 @@
     password: ''
   })
 
+  const hasCredentials = computed(() => Boolean(formData.email && formData.password))
+
   const rules = computed<FormRules>(() => ({
     email: [
       { required: true, message: t('login.rule.emailRequired'), trigger: 'blur' },
@@ -136,7 +138,9 @@
 
   // 登录
   const handleSubmit = async () => {
-    if (!formRef.value || loading.value) return
+    if (!formRef.value || loading.value || !hasCredentials.value) return
+
+    loading.value = true
 
     errorMessage.value = ''
 
@@ -145,8 +149,6 @@
       // validate() 在校验不通过时会 reject，这里统一转成 false
       const valid = await formRef.value.validate().catch(() => false)
       if (!valid) return
-
-      loading.value = true
 
       // 登录请求
       const { accessToken } = await fetchLogin({

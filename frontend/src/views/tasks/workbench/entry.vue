@@ -10,21 +10,19 @@
       <p v-if="loadFailed" role="alert"
         >营业执照任务加载失败。 <button type="button" @click="refresh">重试</button></p
       >
-      <ul v-if="tasks.length" class="review-entry__tasks">
+      <p v-else-if="loading" role="status">正在加载任务…</p>
+      <ul v-else-if="tasks.length" class="review-entry__tasks">
         <li v-for="task in tasks" :key="task.id">
           <RouterLink
             class="review-entry__task"
-            :to="{ name: task.routeName, params: { taskId: task.id } }"
+            :to="{ name: 'LicenseWorkbench', params: { taskId: task.id } }"
           >
             <span class="review-entry__icon">
               <ElIcon aria-hidden="true"><OfficeBuilding /></ElIcon>
             </span>
             <span class="review-entry__task-info">
               <strong>{{ task.companyName }}</strong>
-              <small
-                >{{ task.isDemo ? '演示任务' : task.typeLabel }} ·
-                {{ task.materialCount }} 份材料</small
-              >
+              <small>{{ task.typeLabel }} · {{ task.materialCount }} 份材料</small>
             </span>
             <span class="review-status" :data-status="task.status">
               {{ task.statusLabel }}
@@ -47,7 +45,7 @@
 
   defineOptions({ name: 'ReviewWorkbenchEntry' })
 
-  const { tasks, loadFailed, refresh } = useTaskDirectory()
+  const { tasks, loading, loadFailed, refresh } = useTaskDirectory()
 </script>
 
 <style lang="scss" scoped>

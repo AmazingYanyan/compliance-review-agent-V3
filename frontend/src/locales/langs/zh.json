@@ -159,14 +159,13 @@
     "product": "合规审查智能体",
     "openTasks": "进入任务列表",
     "overview": "任务概览",
-    "sampleData": "模拟数据",
     "recentTasks": "最近任务",
     "viewAll": "查看全部",
     "allTasks": "全部任务",
     "empty": "暂无审查任务",
     "status": {
-      "pending": "待核对",
-      "in_review": "核对中",
+      "pending": "识别阶段（含失败）",
+      "in_review": "待人工核对",
       "completed": "已完成"
     },
     "customerType": {

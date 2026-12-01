@@ -504,3 +504,11 @@ ADP 地图差异：任务列表、核对工作台和模拟任务数据属于当�
 - `docker-compose.yml`、`.env.example`、`backend/pyproject.toml`：启动服务、配置和运行版本来源，供 README 核对。
 - `backend/app/main.py`、`backend/app/api/v1/auth.py`、`backend/app/core/config.py`：分别声明健康检查、认证端点和环境默认值，供 HANDOFF 契约核对。
 - `frontend/package.json`、`frontend/vite.config.ts`：声明开发命令、版本约束、开发代理与自动导入声明，无业务源码修改。
+
+## 前端 UX 走查（当前营业执照流程）
+
+- `docker-compose.yml` 的 `backend`、`migrate`、`worker` 共用明确命名的 `v3-backend` 构建镜像。 `frontend/vite.config.ts` 读取 `VITE_API_PROXY_URL` 做同源转发，开发模式使用 `VITE_ENABLE_DEVTOOLS` 显式开关开发浮层。
+- `frontend/src/hooks/core/useTaskDirectory.ts` 的 `refresh` 只读 `api/license-tasks.ts` 的 `listLicenses`，账号切换或重复请求时取消旧请求。首页 `views/dashboard/index.vue` 计算真实任务概览，`views/tasks/list/index.vue` 按列表条件筛选，`views/tasks/workbench/entry.vue` 展示材料数量并进入 `LicenseWorkbench`。 `views/tasks/list/modules/task-search.vue` 常显企业名和状态筛选。历史演示详情仍由 `views/tasks/workbench/index.vue` 读取样例。
+- `frontend/src/views/auth/login/index.vue` 通过 Element Plus 表单标签、原生提交与请求锁处理登录。 `views/tasks/create/index.vue` 的 `addFiles` 和 `submit` 共用前置条件，文件输入用关联的原生标签，主操作在粘性页脚。
+- `frontend/src/store/modules/setting.ts` 的 `effectiveMenuOpen` 分别取桌面偏好、核对详情临时偏好和移动抽屉状态。 `router/routes/staticRoutes.ts` 标记详情默认折叠，`router/guards/afterEach.ts` 调用 `applyReviewSidebar`。设置面板的 `useSettingsPanel` 同步移动布局类型，侧栏组件使用同一 800px 断点，顶栏复用 `components/core/widget/art-icon-button/index.vue` 显示设置按钮，通过角色、可访问名称和键盘事件提供操作入口，点击后触发设置面板。
+- `frontend/src/views/tasks/workbench/license.vue` 的 `saveDecision` 通过 `execute` 串行调用 `api/license-tasks.ts` 的 `saveLicenseField`，成功后按总览顺序选中下一待核对项，并聚焦标题。 `handleFieldKeys` 处理核对区方向键，输入期间交给原生输入控件。 `backend/app/api/v1/license_tasks.py` 的 `save_license_decision` 校验版本、修正值和原因并记录事件，`complete_license_review` 将六项决定写入正式字段。详情同时渲染 OCR 原值、人工值和原因。

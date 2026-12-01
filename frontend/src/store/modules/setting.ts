@@ -31,7 +31,8 @@
  * @author Art Design Pro Team
  */
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { MenuThemeType } from '@/types/store'
 import AppConfig from '@/config'
 import { SystemThemeEnum, MenuThemeEnum, MenuTypeEnum, ContainerWidthEnum } from '@/enums/appEnum'
@@ -55,7 +56,14 @@ export const useSettingStore = defineStore(
     /** 菜单是否展开 */
     const menuOpen = ref(SETTING_DEFAULT_CONFIG.menuOpen)
     const reviewSidebarOpen = ref<boolean | null>(null)
-    const effectiveMenuOpen = computed(() => reviewSidebarOpen.value ?? menuOpen.value)
+    const isMobileSidebar = useMediaQuery('(max-width: 800px)')
+    const mobileSidebarOpen = ref(false)
+    const effectiveMenuOpen = computed(() =>
+      isMobileSidebar.value ? mobileSidebarOpen.value : (reviewSidebarOpen.value ?? menuOpen.value)
+    )
+    watch(isMobileSidebar, () => {
+      mobileSidebarOpen.value = false
+    })
     /** 双菜单是否显示文本 */
     const dualMenuShowText = ref(SETTING_DEFAULT_CONFIG.dualMenuShowText)
 
@@ -299,7 +307,9 @@ export const useSettingStore = defineStore(
      * @param open 是否展开
      */
     const setMenuOpen = (open: boolean) => {
-      if (reviewSidebarOpen.value !== null) {
+      if (isMobileSidebar.value) {
+        mobileSidebarOpen.value = open
+      } else if (reviewSidebarOpen.value !== null) {
         reviewSidebarOpen.value = open
       } else {
         menuOpen.value = open
@@ -307,6 +317,7 @@ export const useSettingStore = defineStore(
     }
 
     const applyReviewSidebar = (collapse: boolean) => {
+      mobileSidebarOpen.value = false
       reviewSidebarOpen.value = collapse ? false : null
     }
 

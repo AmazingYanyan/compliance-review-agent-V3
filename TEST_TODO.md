@@ -468,3 +468,27 @@ CP8.1 补充的坑：
 - 核对 `frontend/.husky/commit-msg`、`frontend/.husky/pre-commit`、`frontend/package.json`（钩子配置）、`.gitignore`、三份 `frontend/.env*`（仅跟踪的公共配置）、`docs/files/Paddle OCR python调用案例.md`（只检查新增内容是否脱敏）。共 8 个文件。
 
 在当前检出直接执行 commit-msg，合法提交消息通过绝对和相对路径两种调用，非法 type 被配置中的白名单拒绝。
+
+## 2026-12-02 · 前端 UX 走查复验
+
+### 本轮实测
+
+| 检查 | 命令或环境 | 结果 |
+| --- | --- | --- |
+| 代理问题复现与恢复 | 本机 `/openapi.json` 与 GET `/api/v1/license-tasks`，独立 Vite 实例覆盖到 8011 | 旧 8000 没有路由并返回 404；代理到 8011 后未登录返回预期 401 |
+| 构建与静态检查 | `cd frontend && pnpm build`，对修改的 TS/Vue 执行 ESLint；`git diff --check` | 通过 |
+| 后端测试 | `cd backend && TEST_DATABASE_NAME=compliance_ux_20261202_pytest .venv/bin/python -m pytest -q` | 17 项通过，覆盖认证、字段版本冲突、OCR 失败与重试、拒绝更正及落库 |
+| 登录与任务目录 | Chrome 加载生产产物，以独立账号登录；960×571 下检查表单和桌面侧栏；向三个任务页注入一次 503 | 登录持久标签和空字段禁用正常，侧栏保留手动偏好；三个页面分别显示空态或错误，并可重试；真实任务显示一份材料；企业名与任务状态组合筛选通过 |
+| 上传与人工核对 | Chrome 连接当前分支 FastAPI、PostgreSQL 和队列 worker，使用仓库合成 PNG 和固定 OCR 响应 | 960×571、390×571 主操作可见；上传在主体和业务类型齐备后开放。识别后显示原图；验证更正、漏识别补录、日期校验、方向键、自动跳转、撤销、剩余计数和完成后只读回读 |
+| Compose 配置及启动 | `docker compose config --format json`；独立项目、端口和数据库卷，复用缓存基础镜像并装入当前分支源码及已安装的纯 Python 依赖 | API、迁移与 worker 共用同一镜像；迁移退出码 0，worker 运行，后端 OpenAPI 提供营业执照路由，数据库健康检查通过 |
+
+### 源码核对
+
+- 真实目录移除演示数据合并。旧演示详情沿用原路由。修正值和原因走正式的字段决定接口，后端复用原有校验与事件历史。
+- 登录底部没有独立的 chevron 节点，新的 Vite 配置只在开发服务器显式启用 Vue Devtools。生产浏览器未见开发浮层。
+
+### 未覆盖
+
+- 按原 Dockerfile 从网络下载全量依赖未完成。隔离 Compose 已使用缓存依赖启动并通过上述检查。
+- 本轮 OCR 服务使用固定响应，未调用外部 PaddleOCR。未使用原走查账号或其业务数据。
+- Codex 内置浏览器连接超时，使用本机隔离 Chrome 会话完成浏览器复验。

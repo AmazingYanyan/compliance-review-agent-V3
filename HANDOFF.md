@@ -2,13 +2,19 @@
 
 > 工作规则见 `AGENTS.md`。读取优先级：HANDOFF.md → HANDOFF_CODE.md → docs/ADP_MAP.md → 源码；验收记录与阅读清单在 `TEST_TODO.md`，取舍见 `DECISIONS.md`。
 
-## 当前状态（一级导航与核对入口 · codex/enterprise-review-ui）
+## 当前状态（2026-12-02 前端 UX 走查 · codex/enterprise-review-ui）
+
+- 工作台、我的任务、核对工作台读取营业执照 API，分别显示加载、空列表及失败重试。历史演示详情保留原路由。
+- 新建任务选择主体和业务档位后才能上传单张 PNG。低高度视口的「开始识别」固定在表单可视区域下方。登录表单使用可见标签，并在缺少邮箱或密码时禁用提交。
+- 核对详情可更正、补录或标记缺失，录入值时填写原因。接受或拒绝保存成功后定位到下一待核对项，撤销留在当前项。支持在核对区用方向键切换，页脚显示剩余项数。
+- 桌面侧栏保留导航偏好，移动侧栏独立控制，核对详情默认折叠。Compose 的三个后端服务共用构建镜像，本机 Vite 可覆盖 API 目标。运行见 [README.md](README.md)，验证见 [TEST_TODO.md](TEST_TODO.md)，逐项结论见 [走查回复](docs/projectReviewFiles/回复%20-%2020261202-前端UX走查报告.md)。
+
+## 前一阶段（一级导航与核对入口 · codex/enterprise-review-ui）
 
 - 左侧一级菜单依序为「工作台」「我的任务」「新建任务」「核对工作台」。「新建任务」直达 `/tasks/new`，「核对工作台」打开 `/review-workbench` 进行任务选择。
-- 选择任务后仍使用 `/tasks/:taskId/workbench`。侧栏保持「核对工作台」活动状态，顶部标签继续显示企业名。
+- 接入营业执照前，选择任务使用 `/tasks/:taskId/workbench`。侧栏保持「核对工作台」活动状态，顶部标签继续显示企业名。
 - 旧会话的延迟路由清理跳过已完成重新登录的页面，避免清空刚恢复的菜单。
 - 验收通过：`pnpm build`；Chrome 在生产产物验证受保护入口、四个一级菜单、独立高亮、新建任务原入口、选任务直达详情与 PDF 预览，以及 390px 页面。
-- 下一阶段方向待确认：先完成单页营业执照的真实上传、OCR、固定字段映射、人工核对和落库。完成该闭环后再考虑多页 PDF，本阶段的识别范围不含公司章程。
 
 ## 前一阶段（独立新建任务页 · codex/enterprise-review-ui）
 
@@ -47,7 +53,7 @@
 
 ## 运行方式
 
-- 全栈：`docker compose up -d --build`（db:5433 → migrate → backend:8000 + worker）；前端：`cd frontend && pnpm install --frozen-lockfile && pnpm dev` → http://localhost:3006
+- 全栈：`docker compose build backend && docker compose up -d`（db:5433 → migrate → backend:8000 + worker）；前端：`cd frontend && pnpm install --frozen-lockfile && pnpm dev` → http://localhost:3006
 - 本机后端：`cd backend && .venv/bin/alembic upgrade head && .venv/bin/python -m app.queue.setup` → `.venv/bin/uvicorn app.main:app --port 8000`；worker：`.venv/bin/python -m app.queue.worker`。
 - 开发账号：`.venv/bin/python -m app.scripts.create_dev_user --email demo@example.com`（`Demo@12345`）。
 - 测试：`backend` 下 `.venv/bin/python -m pytest -q`；`frontend` 下 `pnpm build`（= `vue-tsc --noEmit && vite build`）；样例重生成 `node frontend/scripts/generate-sample-materials.mjs`。
@@ -64,7 +70,7 @@
 | `GET /api/v1/user/info` | Bearer 鉴权 → `id/displayName/email` |
 | `GET /health` | 服务与数据库状态 |
 
-> 任务与材料相关接口尚未定义，下一阶段在此表补充真实任务 API。
+营业执照任务和材料接口见 [单页营业执照核对](docs/license-review.md#api)。
 
 ## 已知问题
 
@@ -72,7 +78,6 @@
 - PDF 预览只支持读（滚动 / 翻页 / 缩放），缩略图、旋转、批注、区域高亮留到后续；长 PDF 未做懒渲染与虚拟滚动。
 - 退出只撤销 refresh 会话；已签发的 access token 在 15 分钟内仍可用（无黑名单，D6）。
 - 开发账号密码固定，仅限本地；生产需替换 `JWT_SECRET` 并置 `COOKIE_SECURE=true`。
-- 任务数据只存在浏览器 sessionStorage：换浏览器 / 无痕窗口即回到种子样例（D20）。
 - 侧栏为本地静态菜单，接真实后端菜单时才需要 `RouteRegistry` / `MenuProcessor`（D2、D8）；顶栏「通知」红点待产品确认；继承自上游：`build` 先跑 `vue-tsc` 而自动导入声明后生成，本工程用「声明文件入库」修复（D29），升级 vue/@vueuse/core/pinia 后需重新生成并提交。
 
 ## 索引

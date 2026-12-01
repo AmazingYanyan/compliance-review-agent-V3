@@ -21,20 +21,18 @@
 | 退出 | 撤销 refresh 会话并清 Cookie（幂等） |
 | 路由保护 | 除登录 / 注册 / 错误页外均需登录 |
 
-### 「我的任务」（前端模拟数据原型）
+### 营业执照任务
 
-本轮任务数据全部来自前端模拟模块 `frontend/src/mock/tasks.ts`（sessionStorage 持久化），**尚未接入后端接口**。
+工作台、我的任务和核对工作台读取当前账号的营业执照任务。空列表显示新建入口或空态，接口失败时提供重试。
 
 | 能力 | 说明 |
 | ---- | ---- |
-| 列表 | 企业名称、客户类型、任务状态、创建时间与主操作；企业名称按子串匹配（忽略首尾空格） |
-| 筛选 | 任务状态：全部 / 待核对 / 核对中 / 已完成；可与关键词组合，支持重置 |
-| 状态口径 | 待核对、核对中、已完成；列表使用演示任务 |
-| 新建任务 | 进入独立页面选择材料主体和业务类型，添加 PNG／PDF；「开始」校验表单，文件仅保留在当前页面 |
-| 核对工作台 | 按任务 ID 加载，展示企业名称、客户类型、状态与材料；材料在同一内容区切换 |
-| 返回 | 从工作台返回列表时，搜索词与状态筛选一并恢复 |
+| 列表与筛选 | 企业名称支持子串匹配，可与任务状态组合。状态组为全部状态、识别阶段（等待、进行中、失败）、待人工核对、已完成 |
+| 新建任务 | 选择材料主体和业务类型后上传单张 PNG（最大 10 MB），由后台识别并进入核对 |
+| 核对 | 可接受 OCR 值、记录拒绝，或填写更正值与原因。漏识别字段也可补录。保存后进入下一待核对项，六项均有决定时可完成 |
+| 返回 | 我的任务保留当前账号的搜索词与状态筛选 |
 
-> 任务数据只保存在当前浏览器标签页：刷新保留，换标签页或换浏览器回到种子样例。
+详细操作与 API 见 [单页营业执照核对](docs/license-review.md)。
 
 ### 路由
 
@@ -46,22 +44,24 @@
 | `/tasks` | `TaskList` | 我的任务列表（AppLayout 内） |
 | `/tasks/new` | `TaskCreate` | 新建任务，登录后选择材料并校验 |
 | `/review-workbench` | `ReviewWorkbenchEntry` | 核对工作台入口，选择一项任务 |
-| `/tasks/:taskId/workbench` | `TaskWorkbench` | 按任务核对材料，侧栏高亮「核对工作台」 |
+| `/tasks/:taskId/license` | `LicenseWorkbench` | 单页营业执照核对，侧栏高亮「核对工作台」 |
+| `/tasks/:taskId/workbench` | `TaskWorkbench` | 历史材料演示详情 |
 | `/403` `/500` `/:pathMatch(.*)*` | — | 错误页 |
 
 ## 快速开始
 
-### 方式一：Docker Compose（推荐，一条命令起全栈）
+### 方式一：Docker Compose（推荐）
 
 ```bash
 cd 合规审查智能体V3
 cp .env.example .env          # 可选：改端口 / JWT 密钥
-docker compose up -d --build  # db(5433) + migrate + backend(8000) + worker
+docker compose build backend
+docker compose up -d         # db(5433) + migrate + backend(8000) + worker
 ```
 
-启动顺序由 Compose 编排保证：**db 健康检查通过 → migrate（Alembic 迁移 + Procrastinate 队列表初始化）成功退出 → backend / worker 启动**。
+启动顺序由 Compose 编排保证：**db 健康检查通过 → migrate（Alembic 迁移 + Procrastinate 队列表初始化）成功退出 → backend / worker 启动**。三者使用本次构建的同一个 `v3-backend` 镜像。
 
-> 构建镜像较慢时可用国内镜像源：`PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple docker compose up -d --build`。
+> 构建镜像较慢时可用国内镜像源：`PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple docker compose build backend`。
 
 访问地址：
 
@@ -105,7 +105,19 @@ pnpm dev                     # http://localhost:3006
 ```
 
 前端通过 Vite 代理把同源相对路径 `/api` 转发到 `VITE_API_PROXY_URL`（开发环境默认 `http://localhost:8000`），
-浏览器只会看到一层 `/api` 前缀；refresh cookie 因此是同站 cookie。
+浏览器以同源方式使用刷新 Cookie。
+
+#### 处理营业执照 API 返回 404
+
+检查后端的 `/openapi.json` 是否包含 `/api/v1/license-tasks`。如果 8000 上是旧容器，从目标分支重新构建并启动 Compose（见方式一），再确认该路由；只有登录成功不能证明业务路由已发布。
+
+如果本机 Python 后端运行在 8011，请在 `frontend/.env.development.local` 写入以下配置，并重启 Vite。该文件由 Git 忽略。
+
+```dotenv
+VITE_API_PROXY_URL=http://127.0.0.1:8011
+```
+
+验证 Vite 转发时，未登录访问 `http://localhost:3006/api/v1/license-tasks` 应返回 401。Vue Devtools 开发浮层默认关闭，可在同一个本地配置文件中设置 `VITE_ENABLE_DEVTOOLS=true` 后重启 Vite。生产构建不加载该插件。
 
 ### 数据库迁移
 
@@ -119,7 +131,7 @@ cd backend
 
 ```bash
 cd backend
-.venv/bin/python -m pytest -q           # 15 个用例，独立测试库 compliance_test
+.venv/bin/python -m pytest -q           # 独立测试库 compliance_test
 
 cd ../frontend
 pnpm build                              # vue-tsc --noEmit && vite build

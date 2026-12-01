@@ -104,7 +104,7 @@ export const staticRoutes: AppRouteRecordRaw[] = [
         path: '',
         name: 'ReviewWorkbenchEntry',
         component: () => import('@views/tasks/workbench/entry.vue'),
-        meta: { title: 'menus.tasks.workbench.title', icon: 'ri:task-line', collapseSidebar: true }
+        meta: { title: 'menus.tasks.workbench.title', icon: 'ri:task-line' }
       }
     ]
   },

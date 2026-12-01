@@ -31,6 +31,7 @@
             <ElSelect
               v-model="form.subject"
               placeholder="请选择材料主体"
+              aria-describedby="task-subject-help"
               :disabled="submitting"
               @change="resetRequest"
             >
@@ -41,11 +42,15 @@
                 :value="option"
               />
             </ElSelect>
+            <p id="task-subject-help" class="task-field-help"
+              >营业执照所属企业在本次业务中的角色。</p
+            >
           </ElFormItem>
           <ElFormItem label="业务类型" prop="business">
             <ElSelect
               v-model="form.business"
               placeholder="请选择业务类型"
+              aria-describedby="task-business-help"
               :disabled="submitting"
               @change="resetRequest"
             >
@@ -56,6 +61,9 @@
                 :value="option"
               />
             </ElSelect>
+            <p id="task-business-help" class="task-field-help"
+              >按本次授信业务确定的类型和档位选择。</p
+            >
           </ElFormItem>
         </div>
       </section>
@@ -70,31 +78,30 @@
         <div
           class="task-files-drop"
           :class="{ 'task-files-drop--active': dragging }"
-          @dragover.prevent="dragging = true"
+          @dragover.prevent="dragging = canChooseFile"
           @dragleave="leaveDropArea"
           @drop.prevent="dropFiles"
         >
           <ElIcon class="task-files-drop__icon" aria-hidden="true"><UploadFilled /></ElIcon>
-          <p>拖拽文件到此处</p>
+          <p id="task-upload-hint">{{
+            detailsSelected ? '拖拽文件到此处' : '请选择材料主体和业务类型后上传'
+          }}</p>
           <p id="task-file-format">单张 PNG · 最大 10 MB</p>
-          <button
-            ref="chooseButton"
-            type="button"
-            class="task-create-button task-create-button--secondary"
-            aria-describedby="task-file-format"
-            @click="fileInput?.click()"
-            :disabled="submitting"
+          <label
+            for="task-license-file"
+            class="task-create-button task-create-button--secondary task-file-picker"
+            :class="{ 'is-disabled': !canChooseFile }"
           >
-            选择文件
-          </button>
-          <input
-            ref="fileInput"
-            type="file"
-            accept=".png,image/png"
-            :disabled="submitting"
-            hidden
-            @change="selectFiles"
-          />
+            选择营业执照文件
+            <input
+              id="task-license-file"
+              type="file"
+              accept=".png,image/png"
+              aria-describedby="task-upload-hint task-file-format"
+              :disabled="!canChooseFile"
+              @change="selectFiles"
+            />
+          </label>
         </div>
         <p v-if="fileError" class="task-create-error" role="alert">{{ fileError }}</p>
         <ul v-if="files.length" class="task-file-list" aria-label="已选材料">
@@ -116,12 +123,12 @@
       <footer class="task-create-footer">
         <p v-if="submitError" class="task-create-error" role="alert">{{ submitError }}</p>
         <p v-else role="status">{{
-          submitting ? '正在上传图片并创建任务…' : '创建后可在核对工作台查看识别进度。'
+          submitting ? '正在上传图片并创建任务…' : '添加材料后即可开始识别。'
         }}</p>
         <button
           type="submit"
           class="task-create-button task-create-button--primary"
-          :disabled="submitting"
+          :disabled="!canChooseFile || !files.length"
         >
           {{ submitting ? '正在创建…' : '开始识别' }}
           <ElIcon aria-hidden="true"><ArrowRight /></ElIcon>
@@ -155,13 +162,13 @@
 
   const router = useRouter()
   const formRef = ref<FormInstance>()
-  const fileInput = ref<HTMLInputElement>()
-  const chooseButton = ref<HTMLButtonElement>()
   const files = shallowRef<{ id: number; file: File }[]>([])
   const fileError = ref('')
   const dragging = ref(false)
   const submitting = ref(false)
   const submitError = ref('')
+  const detailsSelected = computed(() => Boolean(form.subject && form.business))
+  const canChooseFile = computed(() => detailsSelected.value && !submitting.value)
   let requestId: string | undefined
 
   function resetRequest() {
@@ -170,7 +177,7 @@
   }
 
   function addFiles(incoming: FileList) {
-    if (submitting.value) return
+    if (!canChooseFile.value) return
     const file = incoming.item(0)
     if (
       incoming.length !== 1 ||
@@ -214,17 +221,12 @@
   }
 
   async function submit() {
-    if (submitting.value) return
+    const file = files.value[0]?.file
+    if (!canChooseFile.value || !file) return
     submitting.value = true
     submitError.value = ''
     try {
       const valid = await formRef.value?.validate().catch(() => false)
-      const file = files.value[0]?.file
-      if (!file) {
-        fileError.value ||= '请添加一张营业执照图片。'
-        if (valid) chooseButton.value?.focus()
-        return
-      }
       if (!valid) return
       requestId ??= crypto.randomUUID()
       const task = await createLicense(requestId, { ...form }, file)
@@ -323,6 +325,13 @@
     }
   }
 
+  .task-field-help {
+    margin: 4px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--review-muted);
+  }
+
   .task-files-drop {
     display: grid;
     gap: 7px;
@@ -386,6 +395,29 @@
     }
   }
 
+  .task-file-picker {
+    position: relative;
+
+    input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      cursor: inherit;
+      opacity: 0;
+    }
+
+    &:focus-within {
+      outline: 2px solid var(--review-accent);
+      outline-offset: 2px;
+    }
+  }
+
+  .task-create-button:disabled,
+  .task-file-picker.is-disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
   .task-create-button--primary {
     min-width: 88px;
     color: #fff;
@@ -444,10 +476,17 @@
   }
 
   .task-create-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
     display: flex;
     gap: 10px;
     align-items: center;
     justify-content: space-between;
+    padding: 10px 12px;
+    background: var(--review-surface);
+    border: 1px solid var(--review-line);
+    border-radius: 10px;
 
     p {
       margin: 0;

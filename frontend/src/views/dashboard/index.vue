@@ -24,12 +24,13 @@
     <section class="review-overview" aria-labelledby="overview-title">
       <div class="review-section-heading">
         <h2 id="overview-title">{{ t('dashboard.overview') }}</h2>
-        <span v-if="loadFailed" class="review-data-label" role="alert">业务任务加载失败</span>
-        <span v-else-if="!hasRealTasks" class="review-data-label">{{
-          t('dashboard.sampleData')
-        }}</span>
+        <div v-if="loadFailed" class="review-data-label">
+          <span role="alert">营业执照任务加载失败。</span>
+          <ElButton link type="primary" @click="refresh">重试</ElButton>
+        </div>
+        <span v-else-if="loading" class="review-data-label" role="status">正在加载任务…</span>
       </div>
-      <dl class="review-metrics">
+      <dl v-if="!loading && !loadFailed" class="review-metrics">
         <div v-for="metric in metrics" :key="metric.label" class="review-metric">
           <dt>
             <span class="review-metric__icon" :class="'review-metric__icon--' + metric.tone">
@@ -49,18 +50,18 @@
           {{ t('dashboard.viewAll') }} <ElIcon><ArrowRight /></ElIcon>
         </RouterLink>
       </div>
-      <ul v-if="recentTasks.length" class="review-queue__list">
+      <ul v-if="!loading && !loadFailed && recentTasks.length" class="review-queue__list">
         <li v-for="task in recentTasks" :key="task.id">
           <RouterLink
             class="review-queue__row"
-            :to="{ name: task.routeName, params: { taskId: task.id } }"
+            :to="{ name: 'LicenseWorkbench', params: { taskId: task.id } }"
           >
             <span class="review-queue__file"
               ><ElIcon aria-hidden="true"><OfficeBuilding /></ElIcon
             ></span>
             <span class="review-queue__name">
               <strong>{{ task.companyName }}</strong>
-              <small>{{ task.typeLabel }} · {{ task.isDemo ? '演示任务' : '营业执照' }}</small>
+              <small>{{ task.typeLabel }} · 营业执照</small>
             </span>
             <time :datetime="task.createdAt">{{ formatTaskTime(task.createdAt) }}</time>
             <span class="review-status" :data-status="task.status">{{ task.statusLabel }}</span>
@@ -68,7 +69,9 @@
           </RouterLink>
         </li>
       </ul>
-      <p v-else class="review-queue__empty">{{ t('dashboard.empty') }}</p>
+      <p v-else-if="!loading && !loadFailed" class="review-queue__empty">{{
+        t('dashboard.empty')
+      }}</p>
     </section>
   </div>
 </template>
@@ -91,9 +94,7 @@
   defineOptions({ name: 'DashboardWorkbench' })
 
   const { t } = useI18n()
-  const { tasks: directory, loadFailed } = useTaskDirectory()
-  const hasRealTasks = computed(() => directory.value.some((task) => !task.isDemo))
-  const tasks = computed(() => directory.value.filter((task) => task.isDemo !== hasRealTasks.value))
+  const { tasks, loading, loadFailed, refresh } = useTaskDirectory()
 
   const recentTasks = computed(() =>
     [...tasks.value].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 4)

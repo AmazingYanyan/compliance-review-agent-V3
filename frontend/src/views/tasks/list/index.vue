@@ -20,17 +20,25 @@
         <template #left>
           <div class="task-list-results__title">
             <h2>任务列表</h2>
-            <span class="task-list-count" role="status">{{ taskRows.length }} 项</span>
-            <span v-if="loading" class="task-list-count">正在更新</span>
-            <span v-if="loadFailed" class="task-list-count" role="alert"
-              >营业执照任务加载失败，可刷新重试</span
+            <span v-if="!loading && !loadFailed" class="task-list-count" role="status"
+              >{{ taskRows.length }} 项</span
             >
+            <span v-if="loading" class="task-list-count">正在更新</span>
+            <div v-if="loadFailed" class="task-list-count">
+              <span role="alert">营业执照任务加载失败。</span>
+              <ElButton link type="primary" @click="refreshData">重试</ElButton>
+            </div>
           </div>
         </template>
       </ArtTableHeader>
 
       <!-- 任务表格 -->
-      <ArtTable v-if="taskRows.length" :data="taskRows" :columns="columns" row-key="id">
+      <ArtTable
+        v-if="!loading && !loadFailed && taskRows.length"
+        :data="taskRows"
+        :columns="columns"
+        row-key="id"
+      >
         <!-- 企业名称 -->
         <template #companyName="{ row }">
           <div class="task-company">
@@ -40,13 +48,11 @@
             <div class="task-company__details">
               <RouterLink
                 class="task-company__name"
-                :to="{ name: row.routeName, params: { taskId: row.id } }"
+                :to="{ name: 'LicenseWorkbench', params: { taskId: row.id } }"
               >
                 {{ row.companyName }}
               </RouterLink>
-              <span class="task-company__id"
-                >{{ row.isDemo ? '演示任务 · ' : '营业执照 · ' }}{{ row.id }}</span
-              >
+              <span class="task-company__id">营业执照 · {{ row.id }}</span>
               <div class="task-company__status">
                 <span class="review-status" :data-status="row.status">{{ row.statusLabel }}</span>
               </div>
@@ -74,7 +80,7 @@
       </ArtTable>
 
       <!-- 空状态：暂无任务 / 筛选无结果 -->
-      <div v-else class="task-empty">
+      <div v-else-if="!loading && !loadFailed" class="task-empty">
         <ElEmpty :description="emptyDescription" :image-size="120">
           <ElButton v-if="hasFilter" type="primary" @click="handleReset">重置筛选</ElButton>
           <ElButton v-else type="primary" @click="goCreateTask">新建任务</ElButton>
@@ -88,28 +94,13 @@
   import { ArrowRight, OfficeBuilding, Plus } from '@element-plus/icons-vue'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import { useUserStore } from '@/store/modules/user'
-  import {
-    formatTaskTime,
-    getListQuery,
-    setListQuery,
-    type TaskListQuery,
-    type TaskStatus
-  } from '@/mock/tasks'
+  import { formatTaskTime, getListQuery, setListQuery, type TaskListQuery } from '@/mock/tasks'
   import { useTaskDirectory, type TaskDirectoryItem } from '@/hooks/core/useTaskDirectory'
   import TaskSearch from './modules/task-search.vue'
 
   defineOptions({ name: 'TaskList' })
 
-  /** 各状态在列表中的主操作 */
-  const STATUS_ACTION_TEXT: Record<TaskStatus, string> = {
-    pending: '开始',
-    in_review: '继续核对',
-    completed: '查看'
-  }
-
-  const getActionText = (row: TaskDirectoryItem) =>
-    row.isDemo ? STATUS_ACTION_TEXT[row.status] : row.status === 'in_review' ? '核对' : '查看'
-
+  const getActionText = (row: TaskDirectoryItem) => (row.status === 'in_review' ? '核对' : '查看')
   const router = useRouter()
 
   /** 搜索表单（企业名称 + 任务状态） */
@@ -203,7 +194,7 @@
    * 进入核对工作台
    */
   const goWorkbench = (row: TaskDirectoryItem) => {
-    router.push({ name: row.routeName, params: { taskId: row.id } })
+    router.push({ name: 'LicenseWorkbench', params: { taskId: row.id } })
   }
 
   const userStore = useUserStore()

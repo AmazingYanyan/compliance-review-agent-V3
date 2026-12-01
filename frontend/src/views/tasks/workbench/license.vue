@@ -75,10 +75,14 @@
         v-if="task.status === 'ready' || task.status === 'completed'"
         class="license-card license-checks"
         aria-labelledby="checks-title"
+        @keydown="handleFieldKeys"
       >
         <div class="license-review-sticky">
           <div class="license-card-heading">
-            <div><h2 id="checks-title">字段核对</h2><p>对照原图，逐项确认识别结果。</p></div>
+            <div
+              ><h2 id="checks-title">字段核对</h2
+              ><p>对照原图逐项确认，可用 ← / → 切换字段。</p></div
+            >
             <button
               v-if="imageUrl"
               class="license-button license-mobile-source"
@@ -107,7 +111,7 @@
               :class="{ 'is-selected': selected === field.key }"
               :aria-pressed="selected === field.key"
               :data-decision="task.decisions[field.key]?.action"
-              :disabled="busy"
+              :disabled="busy || correctionOpen"
               @click="navigateToField(field.key)"
             >
               <span class="license-field-index">{{ index + 1 }}</span>
@@ -136,20 +140,68 @@
             <dd :class="{ 'is-missing': !recognizedValue }">{{
               recognizedValue || '未提取到字段'
             }}</dd>
+            <template v-if="currentDecision?.action === 'reject'">
+              <dt>人工核对值</dt>
+              <dd>{{ currentDecision.value || '未填写' }}</dd>
+              <dt v-if="currentDecision.reason">原因</dt>
+              <dd v-if="currentDecision.reason">{{ currentDecision.reason }}</dd>
+            </template>
           </dl>
 
           <div v-if="task.status === 'ready'" class="license-decision">
-            <div class="license-actions">
+            <form v-if="correctionOpen" class="license-correction" @submit.prevent="saveCorrection">
+              <label for="license-correction-value">{{
+                recognizedValue ? '更正值' : '补录值'
+              }}</label>
+              <input
+                id="license-correction-value"
+                ref="correctionInput"
+                v-model.trim="correctionValue"
+                :disabled="busy"
+                maxlength="500"
+                aria-describedby="license-correction-help"
+              />
+              <p id="license-correction-help">
+                {{ selected === 'establishedOn' ? '日期格式为 YYYY-MM-DD。' : '' }}
+                值无法确认时可留空。填写值后须说明原因。
+              </p>
+              <label for="license-correction-reason">原因</label>
+              <textarea
+                id="license-correction-reason"
+                v-model.trim="correctionReason"
+                :required="Boolean(correctionValue)"
+                :disabled="busy"
+                rows="2"
+                maxlength="500"
+              />
+              <div class="license-actions">
+                <button
+                  type="submit"
+                  class="license-button license-button--accept"
+                  :disabled="busy"
+                >
+                  保存决定
+                </button>
+                <button
+                  type="button"
+                  class="license-button"
+                  :disabled="busy"
+                  @click="cancelCorrection"
+                >
+                  取消
+                </button>
+              </div>
+            </form>
+            <div v-else class="license-actions">
               <button
-                v-if="!currentDecision || currentDecision.action === 'accept'"
+                v-if="recognizedValue && (!currentDecision || currentDecision.action === 'accept')"
                 type="button"
                 class="license-button license-button--accept"
                 :class="{ 'is-selected': currentDecision?.action === 'accept' }"
                 :aria-pressed="currentDecision?.action === 'accept'"
                 :aria-label="currentDecision ? '已接受，再次点击撤销接受' : undefined"
                 :aria-disabled="busy"
-                :disabled="!recognizedValue && !currentDecision"
-                @click="toggleDecision('accept')"
+                @click="acceptOrUndo"
               >
                 <ElIcon aria-hidden="true"><Check /></ElIcon>
                 <span class="license-choice-label">{{
@@ -165,43 +217,44 @@
                 class="license-button license-button--reject"
                 :class="{ 'is-selected': currentDecision?.action === 'reject' }"
                 :aria-pressed="currentDecision?.action === 'reject'"
-                :aria-label="currentDecision ? '已拒绝，再次点击撤销拒绝' : undefined"
+                :aria-label="
+                  currentDecision ? decisionLabel(currentDecision) + '，再次点击撤销' : undefined
+                "
                 :aria-disabled="busy"
-                @click="toggleDecision('reject')"
+                @click="rejectOrUndo"
               >
                 <ElIcon aria-hidden="true"><Close /></ElIcon>
                 <span class="license-choice-label">{{
-                  currentDecision ? '已拒绝' : '拒绝识别值'
+                  currentDecision
+                    ? decisionLabel(currentDecision)
+                    : recognizedValue
+                      ? '拒绝识别值'
+                      : '补录或标记缺失'
                 }}</span>
                 <span v-if="currentDecision" class="license-undo-label" aria-hidden="true"
                   >再次点击撤销</span
                 >
               </button>
             </div>
-            <p
-              class="license-decision-note"
-              :class="{ 'license-decision-note--rejected': currentDecision?.action === 'reject' }"
-            >
-              <template v-if="currentDecision?.action === 'reject'"
-                >已标记不认可该识别结果。</template
-              >
-              <template v-else-if="!recognizedValue">未提取到值，可标记为拒绝。</template>
-            </p>
           </div>
         </div>
 
         <p v-if="actionError" class="license-action-error" role="alert">{{ actionError }}</p>
         <footer class="license-finish">
-          <p role="status">{{
-            task.status === 'completed'
-              ? '核对已完成，结果已入库。'
-              : feedback || '每项决定会单独保存。'
-          }}</p>
+          <div>
+            <p v-if="task.status === 'ready'" id="license-finish-hint">
+              {{ remaining ? '还差 ' + remaining + ' 项待核对' : '全部字段已核对，可确认完成' }}
+            </p>
+            <p role="status">{{
+              task.status === 'completed' ? '核对已完成，结果已入库。' : feedback
+            }}</p>
+          </div>
           <button
             v-if="task.status === 'ready'"
             type="button"
             class="license-button license-button--accept"
-            :disabled="busy || task.reviewedCount !== LICENSE_FIELDS.length"
+            :disabled="busy || correctionOpen || remaining > 0"
+            aria-describedby="license-finish-hint"
             @click="finish"
           >
             <ElIcon aria-hidden="true"><CircleCheck /></ElIcon> 完成核对
@@ -318,6 +371,11 @@
   const actionError = ref('')
   const feedback = ref('')
   const busy = ref(false)
+  const correctionOpen = ref(false)
+  const correctionValue = ref('')
+  const correctionReason = ref('')
+  const correctionInput = ref<HTMLInputElement>()
+  const remaining = computed(() => LICENSE_FIELDS.length - (task.value?.reviewedCount ?? 0))
   const selected = ref<LicenseField>(LICENSE_FIELDS[0].key)
   const pointHeading = ref<HTMLHeadingElement>()
   const now = ref(Date.now())
@@ -339,7 +397,7 @@
   function decisionLabel(decision?: FieldDecision) {
     if (!decision) return '待核对'
     if (decision.action === 'accept') return '已接受'
-    return '已拒绝'
+    return decision.value ? '已人工录入' : '已拒绝'
   }
 
   function applyTask(result: LicenseTask) {
@@ -414,7 +472,13 @@
   }
 
   function handleEscape(event: KeyboardEvent) {
-    if (event.key === 'Escape' && focusMode.value && !imageOpen.value && !event.defaultPrevented) {
+    if (
+      event.key === 'Escape' &&
+      focusMode.value &&
+      !imageOpen.value &&
+      !correctionOpen.value &&
+      !event.defaultPrevented
+    ) {
       focusMode.value = false
     }
   }
@@ -438,22 +502,86 @@
     }
   }
 
-  async function toggleDecision(choice: FieldDecision['action']) {
-    if (!task.value) return
+  function handleFieldKeys(event: KeyboardEvent) {
+    if (
+      busy.value ||
+      correctionOpen.value ||
+      imageOpen.value ||
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return
+    const offset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    if (!offset) return
+    event.preventDefault()
+    const field = LICENSE_FIELDS[selectedIndex.value + offset]
+    if (field) void navigateToField(field.key)
+  }
+
+  function acceptOrUndo() {
+    if (!recognizedValue.value) return
+    void saveDecision({ action: currentDecision.value ? 'undo' : 'accept' })
+  }
+
+  async function rejectOrUndo() {
+    if (busy.value) return
+    if (currentDecision.value) {
+      void saveDecision({ action: 'undo' })
+      return
+    }
+    correctionValue.value = ''
+    correctionReason.value = ''
+    actionError.value = ''
+    correctionOpen.value = true
+    await nextTick()
+    correctionInput.value?.focus()
+  }
+
+  async function cancelCorrection() {
+    correctionOpen.value = false
+    await navigateToField(selected.value)
+  }
+
+  function saveCorrection() {
+    void saveDecision({
+      action: 'reject',
+      value: correctionValue.value,
+      reason: correctionReason.value
+    })
+  }
+
+  async function saveDecision(decision: Parameters<typeof saveLicenseField>[3]) {
+    if (task.value?.status !== 'ready') return
     const field = selected.value
-    const revision = task.value.revision
+    const { revision } = task.value
     const label = selectedLabel.value
-    const action = currentDecision.value?.action === choice ? 'undo' : choice
-    if (!(await execute(() => saveLicenseField(id, field, revision, action)))) return
-    feedback.value =
-      action === 'undo'
-        ? `${label}：已撤销决定。`
-        : `${label}：${decisionLabel(task.value?.decisions[field])}，已保存。`
+    if (!(await execute(() => saveLicenseField(id, field, revision, decision)))) {
+      if (currentDecision.value || task.value?.status !== 'ready') correctionOpen.value = false
+      return
+    }
+
+    correctionOpen.value = false
+    if (decision.action === 'undo') {
+      feedback.value = `${label}：已撤销决定。`
+      await navigateToField(field)
+      return
+    }
+
+    feedback.value = `${label}：${decisionLabel(task.value.decisions[field])}，已保存。`
+    const following = LICENSE_FIELDS.slice(selectedIndex.value + 1)
+    const preceding = LICENSE_FIELDS.slice(0, selectedIndex.value)
+    const next = [...following, ...preceding].find(({ key }) => !task.value?.decisions[key])
+    await navigateToField(next?.key ?? field)
   }
 
   function finish() {
     const revision = task.value?.revision
-    if (revision !== undefined) void execute(() => completeLicense(id, revision))
+    if (revision !== undefined && !correctionOpen.value && !remaining.value) {
+      void execute(() => completeLicense(id, revision))
+    }
   }
 
   function retry() {
@@ -968,7 +1096,7 @@
   }
 
   .license-finish p,
-  .license-decision-note {
+  .license-correction p {
     margin: 0;
     font-size: 13px;
     color: var(--review-muted);
@@ -992,13 +1120,37 @@
     }
   }
 
-  .license-decision-note {
-    min-height: 1.5em;
-    margin-top: 4px;
+  .license-values dd + dt {
+    margin-top: 8px;
   }
 
-  .license-decision-note--rejected {
-    color: var(--reject-ink);
+  .license-correction {
+    display: grid;
+    gap: 5px;
+    font-size: 13px;
+
+    input,
+    textarea {
+      width: 100%;
+      padding: 6px 8px;
+      color: var(--review-ink);
+      background: var(--review-surface);
+      border: 1px solid var(--review-line);
+      border-radius: 6px;
+
+      &:focus-visible {
+        outline: 2px solid var(--review-accent);
+        outline-offset: 1px;
+      }
+    }
+
+    textarea {
+      resize: vertical;
+    }
+
+    .license-actions {
+      margin-top: 5px;
+    }
   }
 
   .license-button {
