@@ -1,5 +1,5 @@
 <template>
-  <div class="license-review">
+  <div class="license-review" :class="{ 'license-review--focus': focusMode }">
     <header class="license-header">
       <div>
         <RouterLink class="license-back" :to="{ name: 'ReviewWorkbenchEntry' }">
@@ -8,9 +8,21 @@
         <h1>{{ task?.companyName ?? '营业执照核对' }}</h1>
         <p v-if="task">{{ task.subject }} · {{ task.business }} · 单页营业执照</p>
       </div>
-      <span v-if="task" class="license-state" :data-state="task.status">
-        {{ LICENSE_STATUS_TEXT[task.status] }}
-      </span>
+      <div class="license-header-controls">
+        <span v-if="task" class="license-state" :data-state="task.status">
+          {{ LICENSE_STATUS_TEXT[task.status] }}
+        </span>
+        <button
+          v-if="task"
+          type="button"
+          class="license-button license-focus-toggle"
+          :aria-pressed="focusMode"
+          @click="focusMode = !focusMode"
+        >
+          <ElIcon aria-hidden="true"><component :is="focusMode ? Close : FullScreen" /></ElIcon>
+          {{ focusMode ? '退出专注模式' : '专注模式' }}
+        </button>
+      </div>
     </header>
 
     <div v-if="!task" class="license-card license-message" :role="loadError ? 'alert' : 'status'">
@@ -24,16 +36,31 @@
       <section class="license-card license-source" aria-labelledby="source-title">
         <div class="license-card-heading">
           <div><h2 id="source-title">执照原图</h2><p>第 1 页，共 1 页</p></div>
-          <button
-            v-if="imageUrl"
-            class="license-button license-button--compact"
-            type="button"
-            @click="imageOpen = true"
-          >
-            <ElIcon aria-hidden="true"><ZoomIn /></ElIcon> 放大原图
-          </button>
+          <div v-if="imageUrl" class="license-source-tools">
+            <button
+              class="license-button license-button--compact"
+              type="button"
+              :aria-pressed="actualSize"
+              @click="toggleImageSize"
+            >
+              {{ actualSize ? '适应窗口' : '原始尺寸' }}
+            </button>
+            <button
+              class="license-button license-button--compact"
+              type="button"
+              @click="imageOpen = true"
+            >
+              <ElIcon aria-hidden="true"><ZoomIn /></ElIcon> 放大查看
+            </button>
+          </div>
         </div>
-        <div class="license-image-area">
+        <div
+          ref="imagePane"
+          class="license-image-area"
+          :class="{ 'license-image-area--actual': actualSize }"
+          :tabindex="actualSize ? 0 : undefined"
+          aria-label="营业执照图像预览"
+        >
           <img v-if="imageUrl" :src="imageUrl" alt="待核对的营业执照原图" />
           <div v-else class="license-message" :role="imageError ? 'alert' : 'status'">
             <p>{{ imageError || '正在加载原图…' }}</p>
@@ -68,27 +95,14 @@
           :max="LICENSE_FIELDS.length"
           aria-label="字段核对进度"
         />
-        <nav class="license-fields" aria-label="选择核对字段">
-          <button
-            v-for="(field, index) in LICENSE_FIELDS"
-            :key="field.key"
-            type="button"
-            :class="{ 'is-selected': selected === field.key }"
-            :aria-pressed="selected === field.key"
-            :disabled="busy"
-            @click="selectField(field.key)"
-          >
-            <span class="license-field-index">{{ index + 1 }}</span>
-            <span class="license-field-name">{{ field.label }}</span>
-            <span class="license-field-status" :data-decision="task.decisions[field.key]?.action">
-              {{ decisionLabel(task.decisions[field.key]) }}
-            </span>
-          </button>
-        </nav>
-
         <div class="license-point">
           <div class="license-point-heading">
-            <h3 ref="pointHeading" tabindex="-1">{{ selectedLabel }}</h3>
+            <div>
+              <p class="license-point-step"
+                >第 {{ selectedIndex + 1 }} 项，共 {{ LICENSE_FIELDS.length }} 项</p
+              >
+              <h3 ref="pointHeading" tabindex="-1">{{ selectedLabel }}</h3>
+            </div>
             <span :data-decision="currentDecision?.action" class="license-field-status">{{
               decisionLabel(currentDecision)
             }}</span>
@@ -200,6 +214,26 @@
             <ElIcon aria-hidden="true"><CircleCheck /></ElIcon> 完成核对
           </button>
         </footer>
+        <div class="license-field-overview">
+          <h3>全部核对项</h3>
+          <nav class="license-fields" aria-label="选择核对字段">
+            <button
+              v-for="(field, index) in LICENSE_FIELDS"
+              :key="field.key"
+              type="button"
+              :class="{ 'is-selected': selected === field.key }"
+              :aria-pressed="selected === field.key"
+              :disabled="busy"
+              @click="navigateToField(field.key)"
+            >
+              <span class="license-field-index">{{ index + 1 }}</span>
+              <span class="license-field-name">{{ field.label }}</span>
+              <span class="license-field-status" :data-decision="task.decisions[field.key]?.action">
+                {{ decisionLabel(task.decisions[field.key]) }}
+              </span>
+            </button>
+          </nav>
+        </div>
       </section>
 
       <section v-else class="license-card license-wait" aria-labelledby="wait-title">
@@ -248,6 +282,7 @@
     CircleCheck,
     Close,
     Document,
+    FullScreen,
     Warning,
     ZoomIn
   } from '@element-plus/icons-vue'
@@ -276,6 +311,9 @@
   const task = shallowRef<LicenseTask>()
   const imageUrl = ref('')
   const imageOpen = ref(false)
+  const focusMode = ref(false)
+  const actualSize = ref(false)
+  const imagePane = ref<HTMLElement>()
   const imageError = ref('')
   const loadError = ref('')
   const actionError = ref('')
@@ -294,9 +332,10 @@
 
   const currentDecision = computed(() => task.value?.decisions[selected.value])
   const recognizedValue = computed(() => task.value?.ocrValues[selected.value])
-  const selectedLabel = computed(
-    () => LICENSE_FIELDS.find((field) => field.key === selected.value)?.label
+  const selectedIndex = computed(() =>
+    LICENSE_FIELDS.findIndex((field) => field.key === selected.value)
   )
+  const selectedLabel = computed(() => LICENSE_FIELDS[selectedIndex.value]?.label)
   const canRetry = computed(
     () =>
       task.value?.status === 'failed' ||
@@ -368,6 +407,23 @@
     selected.value = key
     rejecting.value = false
     actionError.value = ''
+  }
+
+  async function navigateToField(key: LicenseField) {
+    selectField(key)
+    await nextTick()
+    pointHeading.value?.focus()
+  }
+
+  function toggleImageSize() {
+    actualSize.value = !actualSize.value
+    imagePane.value?.scrollTo({ left: 0, top: 0 })
+  }
+
+  function handleEscape(event: KeyboardEvent) {
+    if (event.key === 'Escape' && focusMode.value && !imageOpen.value && !event.defaultPrevented) {
+      focusMode.value = false
+    }
   }
 
   function openReject() {
@@ -444,8 +500,12 @@
     if (canRetry.value) void execute(() => retryLicense(id))
   }
 
-  onMounted(refresh)
+  onMounted(() => {
+    window.addEventListener('keydown', handleEscape)
+    void refresh()
+  })
   onUnmounted(() => {
+    window.removeEventListener('keydown', handleEscape)
     controller.abort()
     window.clearTimeout(pollTimer)
     if (imageUrl.value) URL.revokeObjectURL(imageUrl.value)
@@ -458,7 +518,7 @@
     --reject-line: #e5b9ac;
     --reject-bg: #fff2ed;
 
-    max-width: 1460px;
+    max-width: 1600px;
     padding: 15px 0 32px;
     margin: auto;
     color: var(--review-ink);
@@ -497,6 +557,34 @@
     }
   }
 
+  .license-header-controls,
+  .license-source-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .license-header-controls {
+    justify-content: flex-end;
+  }
+
+  .license-focus-toggle {
+    color: var(--review-accent);
+  }
+
+  .license-review--focus .license-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 10px 0;
+    background: var(--review-canvas);
+  }
+
+  .license-review--focus .license-source {
+    top: 100px;
+  }
+
   .license-back {
     display: inline-flex;
     gap: 5px;
@@ -528,7 +616,7 @@
 
   .license-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(420px, 0.92fr);
+    grid-template-columns: minmax(0, 0.84fr) minmax(440px, 1.16fr);
     gap: 14px;
     align-items: start;
   }
@@ -580,6 +668,17 @@
     }
   }
 
+  .license-image-area--actual {
+    display: block;
+    max-height: min(68dvh, 880px);
+
+    img {
+      max-width: none;
+      max-height: none;
+      margin-inline: auto;
+    }
+  }
+
   .license-dialog-image {
     display: block;
     width: 100%;
@@ -622,20 +721,30 @@
     }
   }
 
+  .license-field-overview {
+    padding: 15px 16px 16px;
+    border-top: 1px solid var(--review-line);
+
+    h3 {
+      margin: 0 0 10px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+  }
+
   .license-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px;
-    padding: 0 16px 12px;
+    gap: 8px;
 
     button {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr) auto;
       gap: 6px;
       align-items: center;
-      min-height: 36px;
-      padding: 4px 7px;
-      font-size: 12px;
+      min-height: 42px;
+      padding: 7px 9px;
+      font-size: 13px;
       color: var(--review-ink);
       text-align: left;
       cursor: pointer;
@@ -682,7 +791,7 @@
   }
 
   .license-point {
-    padding: 13px 14px;
+    padding: 20px;
     margin: 0 16px;
     background: var(--review-canvas);
     border: 1px solid var(--review-line);
@@ -690,13 +799,19 @@
   }
 
   .license-point-heading {
-    margin-bottom: 9px;
+    margin-bottom: 14px;
 
     h3 {
       margin: 0;
-      font-size: 16px;
+      font-size: 21px;
       font-weight: 700;
     }
+  }
+
+  .license-point-step {
+    margin: 0 0 3px;
+    font-size: 12px;
+    color: var(--review-muted);
   }
 
   .license-values {
@@ -705,7 +820,7 @@
     margin: 0 0 12px;
 
     > div {
-      padding: 8px 10px;
+      padding: 12px 14px;
       background: var(--review-surface);
       border: 1px solid var(--review-line);
       border-radius: 7px;
@@ -718,7 +833,7 @@
 
     dd {
       margin: 3px 0 0;
-      font-size: 15px;
+      font-size: 18px;
       font-weight: 650;
       overflow-wrap: anywhere;
     }
@@ -916,45 +1031,15 @@
     }
   }
 
-  @media (width >= 1200px) and (height <= 780px) {
-    .license-review {
-      padding-top: 10px;
-    }
-
-    .license-header {
-      margin-bottom: 10px;
-
-      h1 {
-        margin-top: 4px;
-        font-size: 26px;
-      }
-    }
-
-    .license-card-heading {
-      padding: 10px 14px;
-    }
-
-    .license-fields {
-      gap: 4px;
-      padding-bottom: 8px;
-
-      button {
-        min-height: 32px;
-      }
-    }
-
-    .license-point {
-      padding: 10px 12px;
-    }
-
-    .license-finish {
-      padding: 9px 14px;
-    }
+  .license-actions > .license-button {
+    min-height: 44px;
+    padding-inline: 16px;
+    font-size: 14px;
   }
 
   @media (width <= 1080px) {
     .license-grid {
-      grid-template-columns: minmax(0, 1fr) minmax(340px, 1fr);
+      grid-template-columns: minmax(0, 0.88fr) minmax(370px, 1.12fr);
     }
 
     .license-fields button {
@@ -971,11 +1056,23 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
+    .license-checks {
+      grid-row: 1;
+    }
+
+    .license-header {
+      flex-wrap: wrap;
+    }
+
+    .license-point {
+      padding: 14px;
+    }
+
     .license-source {
       position: static;
     }
 
-    .license-image-area img {
+    .license-image-area:not(.license-image-area--actual) img {
       max-height: 300px;
     }
 

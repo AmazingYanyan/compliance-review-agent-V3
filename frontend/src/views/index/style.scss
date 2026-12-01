@@ -10,6 +10,7 @@
   --review-pending-bg: #fff0d7;
   --review-active-ink: #255ca1;
   --review-active-bg: #e7efff;
+
   display: flex;
   width: 100%;
   min-height: 100vh;
@@ -129,12 +130,12 @@
 
 .app-layout :deep(.review-data-label) {
   padding: 4px 8px;
+  font-size: 11px;
+  color: var(--review-muted);
+  white-space: nowrap;
+  background: var(--review-surface);
   border: 1px solid var(--review-line);
   border-radius: 5px;
-  color: var(--review-muted);
-  background: var(--review-surface);
-  font-size: 11px;
-  white-space: nowrap;
 }
 
 .app-layout :deep(.review-status) {
@@ -142,24 +143,24 @@
   --status-bg: var(--review-soft);
 
   display: inline-flex;
-  width: fit-content;
-  align-items: center;
   gap: 5px;
+  align-items: center;
+  width: fit-content;
   padding: 3px 8px;
-  border-radius: 20px;
-  color: var(--status-text);
-  background: var(--status-bg);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
+  color: var(--status-text);
   white-space: nowrap;
+  background: var(--status-bg);
+  border-radius: 20px;
 
   &::before {
     width: 5px;
     height: 5px;
-    border-radius: 50%;
-    background: currentColor;
     content: '';
+    background: currentcolor;
+    border-radius: 50%;
   }
 
   &[data-status='pending'] {
@@ -171,4 +172,15 @@
     --status-text: var(--review-active-ink);
     --status-bg: var(--review-active-bg);
   }
+}
+
+// The review workspace stays mounted while the application chrome is hidden.
+:global(.app-layout:has(.license-review--focus) > #app-sidebar),
+:global(.app-layout:has(.license-review--focus) #app-header) {
+  display: none;
+}
+
+:global(.app-layout:has(.license-review--focus) #app-content .layout-content) {
+  width: calc(100% - clamp(24px, 4vw, 64px));
+  max-width: none !important;
 }
