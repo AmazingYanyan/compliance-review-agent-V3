@@ -17,7 +17,7 @@ import { useAuthStore } from '@/store/modules/auth'
 import { setPageTitle } from '@/utils/router'
 import { setWorktab } from '@/utils/navigation/worktab'
 import { RoutesAlias } from '../routesAlias'
-import { DASHBOARD_PATH, staticMenuList } from '../routes/staticRoutes'
+import { DASHBOARD_PATH, SYSTEM_CONFIGURATION_PATH, staticMenuList } from '../routes/staticRoutes'
 import { fetchGetUserInfo, adaptUserInfo } from '@/api/auth'
 import { refreshAccessToken } from '@/utils/http/refresh'
 
@@ -41,7 +41,7 @@ export function setupBeforeEachGuard(router: Router): void {
       next: NavigationGuardNext
     ) => {
       try {
-        await handleRouteGuard(to, from, next, router)
+        await handleRouteGuard(to, next)
       } catch (error) {
         console.error('[RouteGuard] 路由守卫处理失败:', error)
         next({ name: 'Exception500' })
@@ -55,9 +55,7 @@ export function setupBeforeEachGuard(router: Router): void {
  */
 async function handleRouteGuard(
   to: RouteLocationNormalized,
-  from: RouteLocationNormalized,
-  next: NavigationGuardNext,
-  router: Router
+  next: NavigationGuardNext
 ): Promise<void> {
   const settingStore = useSettingStore()
   const userStore = useUserStore()
@@ -81,7 +79,16 @@ async function handleRouteGuard(
       return
     }
     // 会话就绪后恢复本地静态菜单（登出会清空菜单与首页路径）
-    useMenuStore().setMenuList(staticMenuList)
+    const canManageConfiguration = userStore.getUserInfo?.canManageSystemConfiguration
+    useMenuStore().setMenuList(
+      staticMenuList.filter(
+        (item) => item.path !== SYSTEM_CONFIGURATION_PATH || canManageConfiguration
+      )
+    )
+    if (to.name === 'SystemConfiguration' && !canManageConfiguration) {
+      next({ name: 'Exception403', replace: true })
+      return
+    }
   } else if (userStore.isLogin && isAuthPage(to.path)) {
     // 3. 已登录访问登录 / 注册页 → 跳回工作台
     next({ path: DASHBOARD_PATH, replace: true })
@@ -89,7 +96,7 @@ async function handleRouteGuard(
   } else if (to.path === RoutesAlias.Register) {
     // 4. 注册关闭时，直接访问注册页也回到登录页
     const authStore = useAuthStore()
-    await authStore.loadAuthConfig()
+    await authStore.loadAuthConfig(true)
     if (!authStore.registrationEnabled) {
       next({ name: 'Login', replace: true })
       return
@@ -127,7 +134,7 @@ async function ensureSession(userStore: ReturnType<typeof useUserStore>): Promis
   if (!userStore.accessToken) {
     try {
       await refreshAccessToken()
-    } catch (error) {
+    } catch {
       console.info('[RouteGuard] 无有效会话，跳转登录页')
       userStore.clearSession()
       return false
@@ -161,6 +168,9 @@ async function loadUserInfo(userStore: ReturnType<typeof useUserStore>): Promise
  */
 export function resetRouterState(delay: number): void {
   setTimeout(() => {
+    // 旧会话的延迟清理不能覆盖重新登录后恢复的菜单。
+    if (useUserStore().isLogin) return
+
     const menuStore = useMenuStore()
     menuStore.removeAllDynamicRoutes()
     menuStore.setMenuList([])

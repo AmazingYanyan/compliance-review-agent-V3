@@ -7,11 +7,15 @@ import { useCommon } from '@/hooks/core/useCommon'
 export function setupAfterEachGuard(router: Router) {
   const { scrollToTop } = useCommon()
 
-  router.afterEach(() => {
+  router.afterEach((to, from, failure) => {
     scrollToTop()
 
-    // 关闭进度条
     const settingStore = useSettingStore()
+    if (!failure && to.path !== from.path) {
+      settingStore.applyReviewSidebar(to.meta.collapseSidebar === true)
+    }
+
+    // 关闭进度条
     if (settingStore.showNprogress) {
       NProgress.done()
       // 确保进度条完全移除，避免残影

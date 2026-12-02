@@ -14,7 +14,7 @@
  * - 文件信息类型
  * - 坐标和尺寸类型
  * - 响应式断点类型
- * - 主题和语言类型
+ * - 主题类型
  * - 环境和弹窗类型
  *
  * ## 使用场景
@@ -84,9 +84,6 @@ export type Breakpoint = 'xs' | 'sm' | 'md' | 'lg' | 'xl'
 
 // 主题类型
 export type ThemeMode = 'light' | 'dark' | 'auto'
-
-// 语言类型
-export type Language = 'zh-CN' | 'en-US'
 
 // 环境类型
 export type Environment = 'development' | 'production' | 'test'

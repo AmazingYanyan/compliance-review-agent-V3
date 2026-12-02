@@ -37,13 +37,13 @@
 
       <!-- 缺少公司章程 -->
       <ElAlert
-        v-if="!hasCharter"
+        v-if="task.materials.length && !hasCharter"
         class="art-task-alert"
         type="warning"
         show-icon
         :closable="false"
-        title="尚未上传公司章程"
-        description="请在核对工作台补充公司章程后开始核对；补充完成前无法开展章程核对。"
+        title="该任务缺少公司章程"
+        description="当前为演示工作台，暂未开放材料上传。"
       />
 
       <!-- 材料切换：顶部 Tabs 只做材料选择，下方是一套双栏预览区 -->
@@ -147,7 +147,7 @@
       <!-- 没有任何材料 -->
       <ElCard v-else class="art-table-card">
         <div class="task-workbench__missing">
-          <ElEmpty description="该任务尚未上传任何材料" :image-size="120" />
+          <ElEmpty description="该任务暂无材料。演示版暂未开放上传。" :image-size="120" />
         </div>
       </ElCard>
     </template>
@@ -274,7 +274,9 @@
     task,
     (value) => {
       const ids = value?.materials.map((material) => material.id) ?? []
-      activeMaterial.value = ids.includes(activeMaterial.value) ? activeMaterial.value : ids[0] ?? ''
+      activeMaterial.value = ids.includes(activeMaterial.value)
+        ? activeMaterial.value
+        : (ids[0] ?? '')
 
       // 顶部标签页标题跟随当前任务，切换任务后不残留上一条任务信息
       worktabStore.updateTabTitle(route.path, value ? value.companyName : '')
@@ -388,9 +390,9 @@
   /* ---------- 紧凑任务栏 ---------- */
   .task-workbench__bar {
     display: flex;
-    align-items: center;
-    gap: 10px;
     flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
     padding: 10px 14px;
     background: var(--review-surface);
     border: 1px solid var(--review-line);
@@ -398,21 +400,21 @@
   }
 
   .task-workbench__title {
+    max-width: 280px;
     margin: 0;
+    overflow: hidden;
     font-size: 16px;
     font-weight: 600;
     color: var(--review-ink);
-    max-width: 280px;
-    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .task-workbench__tags {
     display: flex;
-    align-items: center;
     flex-wrap: wrap;
     gap: 6px;
+    align-items: center;
   }
 
   .task-workbench__meta {
@@ -438,9 +440,9 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
+    background: var(--review-surface);
     border: 1px solid var(--review-line);
     border-radius: 13px;
-    background: var(--review-surface);
 
     :deep(.el-card__body) {
       display: flex;
@@ -454,15 +456,15 @@
 
   .task-workbench__materials {
     display: flex;
-    align-items: center;
     gap: 9px;
-    color: var(--review-muted);
+    align-items: center;
     font-size: 12px;
+    color: var(--review-muted);
 
     h3 {
-      color: var(--review-ink);
       font-size: 14px;
       font-weight: 700;
+      color: var(--review-ink);
     }
   }
 
@@ -485,16 +487,16 @@
 
   .task-preview {
     display: flex;
-    flex-direction: column;
     flex: 1;
+    flex-direction: column;
     min-height: 0;
   }
 
   .task-preview__body {
     display: grid;
+    flex: 1;
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     gap: 12px;
-    flex: 1;
     min-height: 0;
   }
 
@@ -512,50 +514,50 @@
   .task-preview__text-head {
     display: flex;
     flex: none;
-    align-items: center;
     gap: 7px;
+    align-items: center;
     min-height: 42px;
     padding: 6px 10px;
-    border-bottom: 1px solid var(--review-line);
     background: var(--review-surface);
+    border-bottom: 1px solid var(--review-line);
   }
 
   .task-preview__toolbar {
-    justify-content: space-between;
     flex-wrap: wrap;
+    justify-content: space-between;
   }
 
   .task-preview__heading {
     display: flex;
-    align-items: center;
     gap: 6px;
+    align-items: center;
     color: var(--review-accent);
 
     h3 {
-      color: var(--review-ink);
       font-size: 13px;
       font-weight: 700;
+      color: var(--review-ink);
       white-space: nowrap;
     }
   }
 
   .task-preview__page,
   .task-preview__zoom {
-    color: var(--review-muted);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
+    color: var(--review-muted);
     white-space: nowrap;
   }
 
   .task-preview__controls {
     display: flex;
-    align-items: center;
-    gap: 4px;
     flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
 
     :deep(.el-button) {
-      margin-inline: 0;
       padding-inline: 6px;
+      margin-inline: 0;
     }
   }
 
@@ -563,15 +565,15 @@
   .task-preview__pane {
     flex: 1;
     min-height: 0;
-    overflow: auto;
     padding: 12px;
+    overflow: auto;
     background: var(--review-canvas);
   }
 
   /* PDF 由组件内部滚动，外层不再滚动 */
   .task-preview__pane--pdf {
-    overflow: hidden;
     padding: 0;
+    overflow: hidden;
   }
 
   .task-preview__pane--source {
@@ -595,12 +597,12 @@
     font-size: 13px;
     line-height: 1.8;
     color: var(--review-ink);
-    white-space: pre-wrap;
     word-break: break-word;
+    white-space: pre-wrap;
   }
 
   /* 窄屏：上下布局，避免整页横向溢出 */
-  @media (max-width: 768px) {
+  @media (width <= 768px) {
     .task-workbench__title {
       max-width: 100%;
     }

@@ -1,7 +1,7 @@
 """应用配置。
 
-配置全部来自环境变量（可用根目录 `.env` 覆盖），路由层只做参数校验，
-认证逻辑集中在 service 层，两者都不直接读取环境变量。
+部署配置和运行默认值通过环境变量或 `.env` 提供。在线业务配置可在
+PostgreSQL 中覆盖其中部分默认值，见 services/system_configuration.py。
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -52,6 +52,11 @@ class Settings(BaseSettings):
 
     # --- CORS / 来源校验 ---
     allowed_origins: str = "http://localhost:3006,http://127.0.0.1:3006"
+
+    # --- 单页营业执照 OCR（仅在 worker 使用） ---
+    paddle_ocr_token: SecretStr = SecretStr("")
+    paddle_ocr_url: str = "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
+    paddle_ocr_timeout_seconds: int = Field(default=300, ge=5, le=1800)
 
     # --- Procrastinate worker ---
     procrastinate_concurrency: int = 2

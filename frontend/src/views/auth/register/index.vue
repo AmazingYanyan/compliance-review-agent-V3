@@ -17,7 +17,6 @@
             :model="formData"
             :rules="rules"
             label-position="top"
-            :key="formKey"
             :disabled="loading"
           >
             <ElFormItem prop="displayName">
@@ -137,19 +136,13 @@
   /** 注册成功后跳转登录页的延迟，给出反馈时间 */
   const REDIRECT_DELAY = 900
 
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const router = useRouter()
   const formRef = ref<FormInstance>()
   const { bounceKey, triggerBounce } = useBounce()
 
   const loading = ref(false)
-  const formKey = ref(0)
   const errorMessage = ref('')
-
-  // 监听语言切换，重置表单
-  watch(locale, () => {
-    formKey.value++
-  })
 
   const formData = reactive<RegisterForm>({
     displayName: '',

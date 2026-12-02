@@ -27,9 +27,9 @@
             >
               <div
                 :class="{
-                  'is-active': menu.meta.isFirstLevel
-                    ? menu.path === route.path
-                    : menu.path === firstLevelMenuPath
+                  'is-active': menu.children?.length
+                    ? menu.path === firstLevelMenuPath
+                    : menu.path === routerPath
                 }"
                 :style="{
                   height: dualMenuShowText ? '60px' : '46px'
@@ -155,8 +155,14 @@
   const router = useRouter()
   const settingStore = useSettingStore()
 
-  const { getMenuOpenWidth, menuType, uniqueOpened, dualMenuShowText, menuOpen, getMenuTheme } =
-    storeToRefs(settingStore)
+  const {
+    getMenuOpenWidth,
+    menuType,
+    uniqueOpened,
+    dualMenuShowText,
+    effectiveMenuOpen: menuOpen,
+    getMenuTheme
+  } = storeToRefs(settingStore)
 
   // 组件内部状态
   const defaultOpenedMenus = ref<string[]>([])
@@ -179,7 +185,7 @@
   const isDualMenuCollapsed = computed(() => isDualMenu.value && !menuOpen.value)
 
   // 移动端屏幕判断（使用 computed 避免重复计算）
-  const isMobileScreen = computed(() => width.value < MOBILE_BREAKPOINT)
+  const isMobileScreen = computed(() => width.value <= MOBILE_BREAKPOINT)
 
   // 路由相关
   const firstLevelMenuPath = computed(() => route.matched[0]?.path)
@@ -287,17 +293,6 @@
    */
   const toggleMenuVisibility = (): void => {
     settingStore.setMenuOpen(!menuOpen.value)
-
-    // 移动端模态框控制逻辑
-    if (isMobileScreen.value) {
-      if (!menuOpen.value) {
-        // 菜单即将打开，立即显示模态框
-        showMobileModal.value = true
-      } else {
-        // 菜单即将关闭，延迟隐藏模态框确保动画完成
-        delayHideMobileModal()
-      }
-    }
   }
 
   /**
@@ -317,37 +312,10 @@
     settingStore.setDualMenuShowText(!dualMenuShowText.value)
   }
 
-  /**
-   * 监听窗口尺寸变化，自动处理移动端菜单
-   */
-  watch(width, (newWidth) => {
-    if (newWidth < MOBILE_BREAKPOINT) {
-      settingStore.setMenuOpen(false)
-      if (!menuOpen.value) {
-        showMobileModal.value = false
-      }
-    } else {
-      showMobileModal.value = false
-    }
-  })
-
-  /**
-   * 监听菜单开关状态变化
-   */
-  watch(menuOpen, (isMenuOpen: boolean) => {
-    if (!isMobileScreen.value) {
-      // 大屏幕设备上，模态框始终隐藏
-      showMobileModal.value = false
-    } else {
-      // 小屏幕设备上，根据菜单状态控制模态框
-      if (isMenuOpen) {
-        // 菜单打开时立即显示模态框
-        showMobileModal.value = true
-      } else {
-        // 菜单关闭时延迟隐藏模态框，确保动画完成
-        delayHideMobileModal()
-      }
-    }
+  watch([menuOpen, isMobileScreen], ([open, mobile]) => {
+    if (!mobile) showMobileModal.value = false
+    else if (open) showMobileModal.value = true
+    else delayHideMobileModal()
   })
 </script>
 

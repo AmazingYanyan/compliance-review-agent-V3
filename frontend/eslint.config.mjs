@@ -1,23 +1,9 @@
-// 从 URL 和路径模块中导入必要的功能
-import fs from 'fs'
-import path, { dirname } from 'path'
-import { fileURLToPath } from 'url'
-
 // 从 ESLint 插件中导入推荐配置
 import pluginJs from '@eslint/js'
 import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended'
 import pluginVue from 'eslint-plugin-vue'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
-
-// 使用 import.meta.url 获取当前模块的路径
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
-
-// 读取 .auto-import.json 文件的内容，并将其解析为 JSON 对象
-const autoImportConfig = JSON.parse(
-  fs.readFileSync(path.resolve(__dirname, '.auto-import.json'), 'utf-8')
-)
 
 export default [
   // 指定文件匹配规则
@@ -44,8 +30,6 @@ export default [
 
     languageOptions: {
       globals: {
-        // 合并从 autoImportConfig 中读取的全局变量配置
-        ...autoImportConfig.globals,
         // TypeScript 全局命名空间
         Api: 'readonly'
       }
@@ -59,6 +43,11 @@ export default [
       'no-multiple-empty-lines': ['warn', { max: 1 }], // 不允许多个空行
       'no-unexpected-multiline': 'error' // 禁止空余的多行
     }
+  },
+  {
+    files: ['**/*.{ts,tsx,vue}'],
+    // vue-tsc 检查 TypeScript 中的全局名称，包括 Vite 自动导入和 DOM 类型。
+    rules: { 'no-undef': 'off' }
   },
   // vue 规则
   {

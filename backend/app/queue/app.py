@@ -39,4 +39,11 @@ async def send_welcome_email(user_id: int, email: str, display_name: str) -> str
     return f"welcome email handled for {email}"
 
 
+@queue_app.task(name="recognize_business_license")
+async def recognize_business_license(task_id: str, attempt: int) -> None:
+    from app.services.license_jobs import run_license_job
+
+    await run_license_job(task_id, attempt)
+
+
 __all__ = ["connector", "queue_app", "send_welcome_email"]

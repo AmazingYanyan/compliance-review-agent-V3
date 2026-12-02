@@ -8,8 +8,8 @@
  * - 菜单布局配置（左侧、顶部、混合、双栏）
  * - 主题管理（亮色、暗色、自动）
  * - 菜单主题样式配置
- * - 界面显示开关（面包屑、标签页、语言切换等）
- * - 功能开关（手风琴模式、色弱模式、水印等）
+ * - 界面显示开关（标签页、菜单按钮等）
+ * - 功能开关（手风琴模式、水印等）
  * - 样式配置（边框、圆角、容器宽度、页面过渡）
  * - 节日功能配置
  * - Element Plus 主题色动态设置
@@ -31,7 +31,8 @@
  * @author Art Design Pro Team
  */
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { MenuThemeType } from '@/types/store'
 import AppConfig from '@/config'
 import { SystemThemeEnum, MenuThemeEnum, MenuTypeEnum, ContainerWidthEnum } from '@/enums/appEnum'
@@ -54,6 +55,15 @@ export const useSettingStore = defineStore(
     const menuOpenWidth = ref(SETTING_DEFAULT_CONFIG.menuOpenWidth)
     /** 菜单是否展开 */
     const menuOpen = ref(SETTING_DEFAULT_CONFIG.menuOpen)
+    const reviewSidebarOpen = ref<boolean | null>(null)
+    const isMobileSidebar = useMediaQuery('(max-width: 800px)')
+    const mobileSidebarOpen = ref(false)
+    const effectiveMenuOpen = computed(() =>
+      isMobileSidebar.value ? mobileSidebarOpen.value : (reviewSidebarOpen.value ?? menuOpen.value)
+    )
+    watch(isMobileSidebar, () => {
+      mobileSidebarOpen.value = false
+    })
     /** 双菜单是否显示文本 */
     const dualMenuShowText = ref(SETTING_DEFAULT_CONFIG.dualMenuShowText)
 
@@ -74,12 +84,8 @@ export const useSettingStore = defineStore(
     const showFastEnter = ref(SETTING_DEFAULT_CONFIG.showFastEnter)
     /** 是否显示刷新按钮 */
     const showRefreshButton = ref(SETTING_DEFAULT_CONFIG.showRefreshButton)
-    /** 是否显示面包屑 */
-    const showCrumbs = ref(SETTING_DEFAULT_CONFIG.showCrumbs)
     /** 是否显示工作台标签 */
     const showWorkTab = ref(SETTING_DEFAULT_CONFIG.showWorkTab)
-    /** 是否显示语言切换 */
-    const showLanguage = ref(SETTING_DEFAULT_CONFIG.showLanguage)
     /** 是否显示进度条 */
     const showNprogress = ref(SETTING_DEFAULT_CONFIG.showNprogress)
     /** 是否显示设置引导 */
@@ -94,8 +100,6 @@ export const useSettingStore = defineStore(
     const autoClose = ref(SETTING_DEFAULT_CONFIG.autoClose)
     /** 是否唯一展开 */
     const uniqueOpened = ref(SETTING_DEFAULT_CONFIG.uniqueOpened)
-    /** 是否色弱模式 */
-    const colorWeak = ref(SETTING_DEFAULT_CONFIG.colorWeak)
     /** 是否刷新 */
     const refresh = ref(SETTING_DEFAULT_CONFIG.refresh)
     /** 是否加载节日烟花 */
@@ -254,13 +258,6 @@ export const useSettingStore = defineStore(
     }
 
     /**
-     * 切换面包屑显示
-     */
-    const setCrumbs = () => {
-      showCrumbs.value = !showCrumbs.value
-    }
-
-    /**
      * 设置工作台标签显示
      * @param show 是否显示
      */
@@ -269,24 +266,10 @@ export const useSettingStore = defineStore(
     }
 
     /**
-     * 切换语言切换显示
-     */
-    const setLanguage = () => {
-      showLanguage.value = !showLanguage.value
-    }
-
-    /**
      * 切换进度条显示
      */
     const setNprogress = () => {
       showNprogress.value = !showNprogress.value
-    }
-
-    /**
-     * 切换色弱模式
-     */
-    const setColorWeak = () => {
-      colorWeak.value = !colorWeak.value
     }
 
     /**
@@ -324,7 +307,18 @@ export const useSettingStore = defineStore(
      * @param open 是否展开
      */
     const setMenuOpen = (open: boolean) => {
-      menuOpen.value = open
+      if (isMobileSidebar.value) {
+        mobileSidebarOpen.value = open
+      } else if (reviewSidebarOpen.value !== null) {
+        reviewSidebarOpen.value = open
+      } else {
+        menuOpen.value = open
+      }
+    }
+
+    const applyReviewSidebar = (collapse: boolean) => {
+      mobileSidebarOpen.value = false
+      reviewSidebarOpen.value = collapse ? false : null
     }
 
     /**
@@ -387,16 +381,15 @@ export const useSettingStore = defineStore(
       showMenuButton,
       showFastEnter,
       showRefreshButton,
-      showCrumbs,
       autoClose,
       showWorkTab,
-      showLanguage,
       showNprogress,
-      colorWeak,
       showSettingGuide,
       pageTransition,
       tabStyle,
       menuOpen,
+      reviewSidebarOpen,
+      effectiveMenuOpen,
       refresh,
       watermarkVisible,
       customRadius,
@@ -422,16 +415,14 @@ export const useSettingStore = defineStore(
       setFastEnter,
       setAutoClose,
       setShowRefreshButton,
-      setCrumbs,
       setWorkTab,
-      setLanguage,
       setNprogress,
-      setColorWeak,
       hideSettingGuide,
       openSettingGuide,
       setPageTransition,
       setTabStyle,
       setMenuOpen,
+      applyReviewSidebar,
       reload,
       setWatermarkVisible,
       setCustomRadius,
@@ -444,7 +435,8 @@ export const useSettingStore = defineStore(
   {
     persist: {
       key: 'setting',
-      storage: localStorage
+      storage: localStorage,
+      omit: ['reviewSidebarOpen']
     }
   }
 )

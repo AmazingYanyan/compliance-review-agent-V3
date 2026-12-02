@@ -10,6 +10,7 @@
   --review-pending-bg: #fff0d7;
   --review-active-ink: #255ca1;
   --review-active-bg: #e7efff;
+
   display: flex;
   width: 100%;
   min-height: 100vh;
@@ -31,6 +32,10 @@
     min-width: 0;
     height: 100vh;
     overflow: auto;
+
+    &:has(.configuration-page) {
+      scrollbar-gutter: stable;
+    }
 
     #app-header {
       position: sticky;
@@ -76,6 +81,10 @@
 }
 
 @media only screen and (width <= 800px) {
+  :global(html:has(.configuration-page)) {
+    scrollbar-gutter: stable;
+  }
+
   .app-layout {
     position: relative;
 
@@ -129,12 +138,12 @@
 
 .app-layout :deep(.review-data-label) {
   padding: 4px 8px;
+  font-size: 11px;
+  color: var(--review-muted);
+  white-space: nowrap;
+  background: var(--review-surface);
   border: 1px solid var(--review-line);
   border-radius: 5px;
-  color: var(--review-muted);
-  background: var(--review-surface);
-  font-size: 11px;
-  white-space: nowrap;
 }
 
 .app-layout :deep(.review-status) {
@@ -142,24 +151,24 @@
   --status-bg: var(--review-soft);
 
   display: inline-flex;
-  width: fit-content;
-  align-items: center;
   gap: 5px;
+  align-items: center;
+  width: fit-content;
   padding: 3px 8px;
-  border-radius: 20px;
-  color: var(--status-text);
-  background: var(--status-bg);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
+  color: var(--status-text);
   white-space: nowrap;
+  background: var(--status-bg);
+  border-radius: 20px;
 
   &::before {
     width: 5px;
     height: 5px;
-    border-radius: 50%;
-    background: currentColor;
     content: '';
+    background: currentcolor;
+    border-radius: 50%;
   }
 
   &[data-status='pending'] {
@@ -170,5 +179,79 @@
   &[data-status='in_review'] {
     --status-text: var(--review-active-ink);
     --status-bg: var(--review-active-bg);
+  }
+}
+
+// Collapse the existing layout without remounting the review workspace.
+:global(.app-layout:has(.license-review)) {
+  --review-mode-duration: 280ms;
+  --review-mode-easing: cubic-bezier(0.25, 0.7, 0.25, 1);
+}
+
+:global(.app-layout:has(.license-review) > #app-sidebar),
+:global(.app-layout:has(.license-review) #app-header) {
+  visibility: visible;
+  opacity: 1;
+  transition:
+    grid-template-columns var(--review-mode-duration) var(--review-mode-easing),
+    grid-template-rows var(--review-mode-duration) var(--review-mode-easing),
+    opacity 170ms ease,
+    visibility 0s,
+    overflow 0s var(--review-mode-duration) allow-discrete;
+}
+
+:global(.app-layout:has(.license-review) #app-header) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:global(.app-layout:has(.license-review) #app-header > .review-header) {
+  min-height: 0;
+}
+
+:global(.app-layout:has(.license-review--focus) > #app-sidebar),
+:global(.app-layout:has(.license-review--focus) #app-header) {
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition-delay: 0s, 0s, 0s, var(--review-mode-duration), 0s;
+}
+
+:global(.app-layout:has(.license-review--focus) #app-header) {
+  grid-template-rows: minmax(0, 0fr);
+  overflow: clip;
+}
+
+:global(.app-layout:has(.license-review) #app-content .layout-content) {
+  transition: width var(--review-mode-duration) var(--review-mode-easing);
+}
+
+:global(.app-layout:has(.license-review--focus) #app-content .layout-content) {
+  width: calc(100% - clamp(24px, 4vw, 64px));
+  max-width: none !important;
+}
+
+@media (width > 800px) {
+  :global(.app-layout:has(.license-review) > #app-sidebar) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :global(.app-layout:has(.license-review) > #app-sidebar > .layout-sidebar) {
+    min-width: 0;
+  }
+
+  :global(.app-layout:has(.license-review--focus) > #app-sidebar) {
+    grid-template-columns: minmax(0, 0fr);
+    overflow: clip;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(.app-layout:has(.license-review) > #app-sidebar),
+  :global(.app-layout:has(.license-review) #app-header),
+  :global(.app-layout:has(.license-review) #app-content .layout-content) {
+    transition: none;
   }
 }

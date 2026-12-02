@@ -1,1 +1,1 @@
-pnpm run lint:lint-staged
+pnpm --dir frontend run lint:lint-staged

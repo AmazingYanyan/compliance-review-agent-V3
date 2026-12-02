@@ -8,7 +8,8 @@ import sys
 import time
 
 JOB_URL = "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
-TOKEN = "eacb8e1d2ee4efa81523925f02712d5be9395aa6"
+# token在.env中有
+TOKEN = ""
 MODEL = "PaddleOCR-VL-1.6"
 
 file_path = "<local file path or file url>"

@@ -12,6 +12,7 @@
  * @module mock/tasks
  */
 import { reactive } from 'vue'
+import { useUserStore } from '@/store/modules/user'
 
 /** 任务状态：待核对 / 核对中 / 已完成 */
 export type TaskStatus = 'pending' | 'in_review' | 'completed'
@@ -94,25 +95,11 @@ export const TASK_STATUS_TEXT: Record<TaskStatus, string> = {
   completed: '已完成'
 }
 
-/** 任务状态对应的标签色 */
-export const TASK_STATUS_TAG: Record<TaskStatus, 'warning' | 'primary' | 'success'> = {
-  pending: 'warning',
-  in_review: 'primary',
-  completed: 'success'
-}
-
 /** 客户类型文案 */
 export const CUSTOMER_TYPE_TEXT: Record<CustomerType, string> = {
   general: '一般',
   small: '小微',
   tech: '科创'
-}
-
-/** 材料类型文案 */
-export const MATERIAL_TYPE_TEXT: Record<MaterialType, string> = {
-  charter: '公司章程',
-  license: '营业执照',
-  financial: '财务报表'
 }
 
 /** 状态筛选可选项 */
@@ -206,9 +193,9 @@ const SEED_TASKS: ReviewTask[] = [
 /**
  * 从 sessionStorage 读取状态，失败或首次进入时回退到种子样例
  */
-function loadState(): TaskMockState {
+function loadState(storageKey: string): TaskMockState {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY)
+    const raw = sessionStorage.getItem(storageKey)
     if (raw) {
       const parsed = JSON.parse(raw) as TaskMockState
       if (Array.isArray(parsed?.tasks)) {
@@ -228,30 +215,46 @@ function loadState(): TaskMockState {
 /**
  * 写回 sessionStorage
  */
-function saveState(state: TaskMockState): void {
+function saveState(storageKey: string, state: TaskMockState): void {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    sessionStorage.setItem(storageKey, JSON.stringify(state))
   } catch (error) {
     console.warn('[MockTasks] 写入 sessionStorage 失败', error)
   }
 }
 
-/** 模块级共享状态：列表页与工作台读写的是同一份数据 */
-const state = reactive<TaskMockState>(loadState())
+const accountStates = new Map<string, TaskMockState>()
+
+/** 按已认证用户保存演示数据，旧的无归属缓存无法安全继承。 */
+function getAccountState(): { storageKey: string; state: TaskMockState } | undefined {
+  const userId = useUserStore().getUserInfo.id
+  if (userId === undefined) return
+
+  const storageKey = `${STORAGE_KEY}:${userId}`
+  let state = accountStates.get(storageKey)
+  if (!state) {
+    state = reactive(loadState(storageKey))
+    accountStates.set(storageKey, state)
+  }
+  return { storageKey, state }
+}
 
 /**
  * 保存筛选条件
  */
 export function setListQuery(query: TaskListQuery): void {
+  const account = getAccountState()
+  if (!account) return
+  const { storageKey, state } = account
   state.query = { companyName: query.companyName ?? '', status: query.status ?? 'all' }
-  saveState(state)
+  saveState(storageKey, state)
 }
 
 /**
  * 读取筛选条件
  */
 export function getListQuery(): TaskListQuery {
-  return { ...state.query }
+  return { ...(getAccountState()?.state.query ?? DEFAULT_QUERY) }
 }
 
 /**
@@ -272,29 +275,25 @@ export function matchTask(task: ReviewTask, query: TaskListQuery): boolean {
 /**
  * 按筛选条件取任务列表（新的在前）
  */
-export function listTasks(query: TaskListQuery = state.query): ReviewTask[] {
-  return state.tasks.filter((task) => matchTask(task, query))
+export function listTasks(query?: TaskListQuery): ReviewTask[] {
+  const account = getAccountState()
+  if (!account) return []
+  const { state } = account
+  return state.tasks.filter((task) => matchTask(task, query ?? state.query))
 }
 
 /**
  * 取全部任务（不筛选）
  */
 export function listAllTasks(): ReviewTask[] {
-  return [...state.tasks]
+  return [...(getAccountState()?.state.tasks ?? [])]
 }
 
 /**
  * 按 ID 查任务
  */
 export function getTaskById(id: string): ReviewTask | undefined {
-  return state.tasks.find((task) => task.id === id)
-}
-
-/**
- * 取任务关联的材料
- */
-export function getTaskMaterials(id: string): TaskMaterial[] {
-  return getTaskById(id)?.materials ?? []
+  return getAccountState()?.state.tasks.find((task) => task.id === id)
 }
 
 /**
@@ -319,10 +318,10 @@ function generateTaskId(): string {
  * 新任务统一为「待核对」，使用独立 ID 与实际创建时间，出现在列表顶部；
  * 本轮新建任务允许没有材料。
  */
-export function createTask(input: {
-  companyName: string
-  customerType: CustomerType
-}): ReviewTask {
+export function createTask(input: { companyName: string; customerType: CustomerType }): ReviewTask {
+  const account = getAccountState()
+  if (!account) throw new Error('创建任务需要已认证的用户')
+  const { storageKey, state } = account
   const task: ReviewTask = {
     id: generateTaskId(),
     companyName: input.companyName.trim(),
@@ -333,7 +332,7 @@ export function createTask(input: {
   }
 
   state.tasks.unshift(task)
-  saveState(state)
+  saveState(storageKey, state)
   return task
 }
 

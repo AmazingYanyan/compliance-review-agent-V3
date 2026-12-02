@@ -11,7 +11,7 @@ import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 import tailwindcss from '@tailwindcss/vite'
 // import { visualizer } from 'rollup-plugin-visualizer'
 
-export default ({ mode }: { mode: string }) => {
+export default defineConfig(({ command, mode }) => {
   const root = process.cwd()
   const env = loadEnv(mode, root)
   const { VITE_VERSION, VITE_PORT, VITE_BASE_URL, VITE_API_URL, VITE_API_PROXY_URL } = env
@@ -19,7 +19,7 @@ export default ({ mode }: { mode: string }) => {
   console.log(`🚀 API_URL = ${VITE_API_URL}`)
   console.log(`🚀 VERSION = ${VITE_VERSION}`)
 
-  return defineConfig({
+  return {
     define: {
       __APP_VERSION__: JSON.stringify(VITE_VERSION)
     },
@@ -72,12 +72,7 @@ export default ({ mode }: { mode: string }) => {
       AutoImport({
         imports: ['vue', 'vue-router', 'pinia', '@vueuse/core'],
         dts: 'src/types/import/auto-imports.d.ts',
-        resolvers: [ElementPlusResolver()],
-        eslintrc: {
-          enabled: true,
-          filepath: './.auto-import.json',
-          globalsPropValue: true
-        }
+        resolvers: [ElementPlusResolver()]
       }),
       // 自动按需导入组件
       Components({
@@ -97,7 +92,7 @@ export default ({ mode }: { mode: string }) => {
         threshold: 10240, // 只有大小大于该值的资源会被处理 10240B = 10KB
         deleteOriginFile: false // 压缩后是否删除原文件
       }),
-      vueDevTools()
+      command === 'serve' && env.VITE_ENABLE_DEVTOOLS === 'true' && vueDevTools()
       // 打包分析
       // visualizer({
       //   open: true,
@@ -148,8 +143,8 @@ export default ({ mode }: { mode: string }) => {
         ]
       }
     }
-  })
-}
+  }
+})
 
 function resolvePath(paths: string) {
   return path.resolve(__dirname, paths)

@@ -1,15 +1,13 @@
 <!-- 我的任务列表 -->
 <template>
   <div class="task-list-page">
-    <header class="task-list-heading">
-      <div>
-        <h1>我的任务</h1>
-        <p>查找审查任务、查看进度，或新建企业核对任务。</p>
-      </div>
-      <ElButton type="primary" :icon="Plus" class="task-list-create" @click="openCreateDialog">
-        新建任务
-      </ElButton>
-    </header>
+    <ReviewPageHeader title="我的任务" icon="ri:file-list-3-line" class="task-list-banner">
+      <template #actions>
+        <ElButton type="primary" :icon="Plus" class="task-list-create" @click="goCreateTask">
+          新建任务
+        </ElButton>
+      </template>
+    </ReviewPageHeader>
 
     <div class="task-list-filter" aria-label="任务筛选">
       <TaskSearch v-model="searchForm" @search="handleSearch" @reset="handleReset" />
@@ -20,14 +18,25 @@
         <template #left>
           <div class="task-list-results__title">
             <h2>任务列表</h2>
-            <span class="task-list-count" role="status">{{ taskRows.length }} 项</span>
-            <span class="review-data-label">模拟数据</span>
+            <span v-if="!loading && !loadFailed" class="task-list-count" role="status"
+              >{{ taskRows.length }} 项</span
+            >
+            <span v-if="loading" class="task-list-count">正在更新</span>
+            <div v-if="loadFailed" class="task-list-count">
+              <span role="alert">营业执照任务加载失败。</span>
+              <ElButton link type="primary" @click="refreshData">重试</ElButton>
+            </div>
           </div>
         </template>
       </ArtTableHeader>
 
       <!-- 任务表格 -->
-      <ArtTable v-if="taskRows.length" :data="taskRows" :columns="columns" row-key="id">
+      <ArtTable
+        v-if="!loading && !loadFailed && taskRows.length"
+        :data="taskRows"
+        :columns="columns"
+        row-key="id"
+      >
         <!-- 企业名称 -->
         <template #companyName="{ row }">
           <div class="task-company">
@@ -37,15 +46,13 @@
             <div class="task-company__details">
               <RouterLink
                 class="task-company__name"
-                :to="{ name: 'TaskWorkbench', params: { taskId: row.id } }"
+                :to="{ name: 'LicenseWorkbench', params: { taskId: row.id } }"
               >
                 {{ row.companyName }}
               </RouterLink>
-              <span class="task-company__id">{{ row.id }}</span>
+              <span class="task-company__material">营业执照</span>
               <div class="task-company__status">
-                <span class="review-status" :data-status="row.status">{{
-                  getStatusText(row)
-                }}</span>
+                <span class="review-status" :data-status="row.status">{{ row.statusLabel }}</span>
               </div>
             </div>
           </div>
@@ -53,12 +60,12 @@
 
         <!-- 客户类型 -->
         <template #customerType="{ row }">
-          {{ getCustomerTypeText(row) }}
+          {{ row.typeLabel }}
         </template>
 
         <!-- 任务状态 -->
         <template #status="{ row }">
-          <span class="review-status" :data-status="row.status">{{ getStatusText(row) }}</span>
+          <span class="review-status" :data-status="row.status">{{ row.statusLabel }}</span>
         </template>
 
         <!-- 操作 -->
@@ -71,70 +78,49 @@
       </ArtTable>
 
       <!-- 空状态：暂无任务 / 筛选无结果 -->
-      <div v-else class="task-empty">
+      <div v-else-if="!loading && !loadFailed" class="task-empty">
         <ElEmpty :description="emptyDescription" :image-size="120">
           <ElButton v-if="hasFilter" type="primary" @click="handleReset">重置筛选</ElButton>
-          <ElButton v-else type="primary" @click="openCreateDialog">新建任务</ElButton>
+          <ElButton v-else type="primary" @click="goCreateTask">新建任务</ElButton>
         </ElEmpty>
       </div>
     </ElCard>
-
-    <!-- 新建任务 -->
-    <TaskCreateDialog v-model:visible="dialogVisible" @submit="handleCreate" />
   </div>
 </template>
 
 <script setup lang="ts">
+  import ReviewPageHeader from '@/components/business/review-page-header/index.vue'
   import { ArrowRight, OfficeBuilding, Plus } from '@element-plus/icons-vue'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
-  import {
-    CUSTOMER_TYPE_TEXT,
-    TASK_STATUS_TEXT,
-    createTask,
-    formatTaskTime,
-    getListQuery,
-    listTasks,
-    matchTask,
-    setListQuery,
-    type CustomerType,
-    type ReviewTask,
-    type TaskListQuery,
-    type TaskStatus
-  } from '@/mock/tasks'
+  import { useUserStore } from '@/store/modules/user'
+  import { formatTaskTime, getListQuery, setListQuery, type TaskListQuery } from '@/mock/tasks'
+  import { useTaskDirectory, type TaskDirectoryItem } from '@/hooks/core/useTaskDirectory'
   import TaskSearch from './modules/task-search.vue'
-  import TaskCreateDialog from './modules/task-create-dialog.vue'
 
   defineOptions({ name: 'TaskList' })
 
-  /** 各状态在列表中的主操作 */
-  const STATUS_ACTION_TEXT: Record<TaskStatus, string> = {
-    pending: '开始',
-    in_review: '继续核对',
-    completed: '查看'
-  }
-
-  /** 客户类型文案（表格插槽的行数据为 any，统一在此收口类型） */
-  const getCustomerTypeText = (row: ReviewTask) => CUSTOMER_TYPE_TEXT[row.customerType]
-
-  /** 任务状态文案 */
-  const getStatusText = (row: ReviewTask) => TASK_STATUS_TEXT[row.status]
-
-  /** 列表主操作文案 */
-  const getActionText = (row: ReviewTask) => STATUS_ACTION_TEXT[row.status]
-
+  const getActionText = (row: TaskDirectoryItem) => (row.status === 'in_review' ? '核对' : '查看')
   const router = useRouter()
 
   /** 搜索表单（企业名称 + 任务状态） */
   const searchForm = ref<TaskListQuery>({ companyName: '', status: 'all' })
-  /** 新建任务弹窗可见性 */
-  const dialogVisible = ref(false)
 
   /** 当前列表数据 */
-  const taskRows = ref<ReviewTask[]>([])
+  const { tasks, loading, loadFailed, refresh } = useTaskDirectory()
+  const appliedQuery = ref<TaskListQuery>(getListQuery())
+  const taskRows = computed(() =>
+    tasks.value.filter(
+      (task) =>
+        task.companyName
+          .toLowerCase()
+          .includes(appliedQuery.value.companyName.trim().toLowerCase()) &&
+        (appliedQuery.value.status === 'all' || task.status === appliedQuery.value.status)
+    )
+  )
 
   /** 是否存在筛选条件 */
   const hasFilter = computed(
-    () => Boolean(searchForm.value.companyName.trim()) || searchForm.value.status !== 'all'
+    () => Boolean(appliedQuery.value.companyName.trim()) || appliedQuery.value.status !== 'all'
   )
 
   /** 空状态文案 */
@@ -149,7 +135,7 @@
     },
     {
       prop: 'customerType',
-      label: '客户类型',
+      label: '主体 / 客户类型',
       width: 110,
       useSlot: true
     },
@@ -163,7 +149,7 @@
       prop: 'createdAt',
       label: '创建时间',
       width: 170,
-      formatter: (row: ReviewTask) => formatTaskTime(row.createdAt)
+      formatter: (row: TaskDirectoryItem) => formatTaskTime(row.createdAt)
     },
     {
       prop: 'operation',
@@ -178,7 +164,7 @@
    * 刷新列表
    */
   const refreshData = () => {
-    taskRows.value = listTasks(searchForm.value)
+    void refresh()
   }
 
   /**
@@ -187,7 +173,7 @@
   const handleSearch = (params: TaskListQuery) => {
     searchForm.value = { ...params }
     setListQuery(searchForm.value)
-    refreshData()
+    appliedQuery.value = { ...searchForm.value }
   }
 
   /**
@@ -196,56 +182,40 @@
   const handleReset = () => {
     searchForm.value = { companyName: '', status: 'all' }
     setListQuery(searchForm.value)
-    refreshData()
+    appliedQuery.value = { ...searchForm.value }
   }
 
-  /**
-   * 打开新建任务弹窗
-   */
-  const openCreateDialog = () => {
-    dialogVisible.value = true
-  }
-
-  /**
-   * 新建任务
-   *
-   * 新任务为「待核对」；若当前筛选条件会把它隐藏，则同时清除企业名称与状态筛选。
-   */
-  const handleCreate = (payload: { companyName: string; customerType: CustomerType }) => {
-    const task = createTask(payload)
-    ElMessage.success('任务创建成功')
-
-    if (!matchTask(task, searchForm.value)) {
-      searchForm.value = { companyName: '', status: 'all' }
-      setListQuery(searchForm.value)
-      ElMessage.info('已清除筛选条件，可直接查看新任务')
-    }
-
-    refreshData()
+  const goCreateTask = () => {
+    router.push({ name: 'TaskCreate' })
   }
 
   /**
    * 进入核对工作台
    */
-  const goWorkbench = (row: ReviewTask) => {
-    router.push({ name: 'TaskWorkbench', params: { taskId: row.id } })
+  const goWorkbench = (row: TaskDirectoryItem) => {
+    router.push({ name: 'LicenseWorkbench', params: { taskId: row.id } })
   }
 
-  onMounted(() => {
-    // 恢复上次离开列表时的搜索与筛选条件
-    searchForm.value = getListQuery()
-    refreshData()
-  })
+  const userStore = useUserStore()
+  watch(
+    () => userStore.getUserInfo.id,
+    () => {
+      // 恢复上次离开列表时的搜索与筛选条件
+      searchForm.value = getListQuery()
+      appliedQuery.value = { ...searchForm.value }
+    },
+    { immediate: true }
+  )
 </script>
 
 <style lang="scss" scoped>
   .task-list-page {
     display: grid;
-    align-content: start;
     gap: 18px;
+    align-content: start;
     max-width: 1360px;
+    padding: 18px 0 24px;
     margin-inline: auto;
-    padding: 14px 0 24px;
     color: var(--review-ink);
   }
 
@@ -255,50 +225,37 @@
     background: var(--review-canvas);
   }
 
-  .task-list-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-
-    h1 {
-      font-size: clamp(23px, 3vw, 31px);
-      font-weight: 700;
-      line-height: 1.25;
-    }
-
-    p {
-      margin-top: 7px;
-      color: var(--review-muted);
-      font-size: 13px;
-      line-height: 1.65;
-    }
+  .task-list-banner {
+    margin-bottom: 0;
   }
 
   .task-list-create {
-    --el-button-bg-color: #0c6b60;
-    --el-button-border-color: #0c6b60;
-    --el-button-hover-bg-color: #115b54;
-    --el-button-hover-border-color: #115b54;
-    --el-button-active-bg-color: #09453f;
-    --el-button-active-border-color: #09453f;
+    --el-button-text-color: #174653;
+    --el-button-bg-color: #e5f5f1;
+    --el-button-border-color: #e5f5f1;
+    --el-button-hover-text-color: #10283e;
+    --el-button-hover-bg-color: #f4fffc;
+    --el-button-hover-border-color: #f4fffc;
+    --el-button-active-text-color: #10283e;
+    --el-button-active-bg-color: #cfeae3;
+    --el-button-active-border-color: #cfeae3;
 
     min-height: 38px;
-    border-radius: 8px;
     font-weight: 600;
+    border-radius: 8px;
   }
 
   .task-list-filter,
   .task-list-results {
     min-width: 0;
+    background: var(--review-surface);
     border: 1px solid var(--review-line);
     border-radius: 13px;
-    background: var(--review-surface);
   }
 
   .task-list-filter :deep(.art-search-bar) {
-    border: 0;
     background: transparent;
+    border: 0;
     box-shadow: none;
   }
 
@@ -329,8 +286,8 @@
   .task-list-results__title {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
     gap: 9px;
+    align-items: center;
 
     h2 {
       font-size: 16px;
@@ -339,27 +296,27 @@
   }
 
   .task-list-count {
-    color: var(--review-muted);
     font-size: 12px;
+    color: var(--review-muted);
     white-space: nowrap;
   }
 
   .task-company {
     display: flex;
-    align-items: center;
     gap: 10px;
+    align-items: center;
   }
 
   .task-company__icon {
     display: grid;
     flex: none;
+    place-items: center;
     width: 35px;
     height: 35px;
-    place-items: center;
-    border-radius: 9px;
-    background: var(--review-soft);
-    color: var(--review-accent);
     font-size: 17px;
+    color: var(--review-accent);
+    background: var(--review-soft);
+    border-radius: 9px;
   }
 
   .task-company__details {
@@ -369,10 +326,10 @@
   }
 
   .task-company__name {
-    color: var(--review-ink);
     font-size: 14px;
     font-weight: 600;
     line-height: 1.45;
+    color: var(--review-ink);
     overflow-wrap: anywhere;
 
     &:hover {
@@ -381,7 +338,7 @@
     }
   }
 
-  .task-company__id {
+  .task-company__material {
     font-size: 12px;
     color: var(--review-muted);
   }
@@ -409,15 +366,9 @@
     padding: 24px 0;
   }
 
-  @media (max-width: 640px) {
+  @media (width <= 640px) {
     .task-list-page {
       gap: 13px;
-      padding-top: 6px;
-    }
-
-    .task-list-heading {
-      align-items: flex-start;
-      gap: 8px;
     }
 
     .task-list-create {

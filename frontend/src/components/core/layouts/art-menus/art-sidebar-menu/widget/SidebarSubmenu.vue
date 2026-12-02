@@ -97,7 +97,7 @@
 
   const settingStore = useSettingStore()
 
-  const { menuOpen } = storeToRefs(settingStore)
+  const { effectiveMenuOpen: menuOpen } = storeToRefs(settingStore)
 
   /**
    * 过滤后的菜单项列表

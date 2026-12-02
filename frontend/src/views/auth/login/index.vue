@@ -1,9 +1,9 @@
 <!-- 登录页面 -->
 <template>
-  <div class="flex w-full h-screen">
-    <LoginLeftView />
+  <div class="login-page flex w-full">
+    <LoginLeftView class="login-illustration" />
 
-    <div class="relative flex-1">
+    <div class="login-content relative flex-1">
       <AuthTopBar />
 
       <div class="auth-right-wrap">
@@ -15,13 +15,12 @@
             ref="formRef"
             :model="formData"
             :rules="rules"
-            :key="formKey"
             label-position="top"
             class="auth-form"
             :disabled="loading"
-            @keyup.enter="handleSubmit"
+            @submit.prevent="handleSubmit"
           >
-            <ElFormItem prop="email">
+            <ElFormItem label="邮箱" prop="email">
               <ElInput
                 class="custom-height"
                 :placeholder="$t('login.placeholder.email')"
@@ -35,7 +34,7 @@
               </ElInput>
             </ElFormItem>
 
-            <ElFormItem prop="password">
+            <ElFormItem label="密码" prop="password">
               <ElInput
                 class="custom-height"
                 :placeholder="$t('login.placeholder.password')"
@@ -66,8 +65,8 @@
                 class="w-full custom-height motion-press"
                 type="primary"
                 :loading="loading"
-                :disabled="loading"
-                @click="handleSubmit"
+                :disabled="loading || !hasCredentials"
+                native-type="submit"
               >
                 {{ $t('login.btnText') }}
               </ElButton>
@@ -97,7 +96,7 @@
 
   defineOptions({ name: 'Login' })
 
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const userStore = useUserStore()
   const authStore = useAuthStore()
   const router = useRouter()
@@ -105,7 +104,6 @@
   const { bounceKey, triggerBounce } = useBounce()
 
   const formRef = ref<FormInstance>()
-  const formKey = ref(0)
   const loading = ref(false)
   const errorMessage = ref('')
 
@@ -114,10 +112,7 @@
     password: ''
   })
 
-  // 监听语言切换，重置表单
-  watch(locale, () => {
-    formKey.value++
-  })
+  const hasCredentials = computed(() => Boolean(formData.email && formData.password))
 
   const rules = computed<FormRules>(() => ({
     email: [
@@ -138,12 +133,14 @@
     }
 
     // 拉取公开配置：注册关闭时隐藏「注册」入口
-    authStore.loadAuthConfig()
+    authStore.loadAuthConfig(true)
   })
 
   // 登录
   const handleSubmit = async () => {
-    if (!formRef.value || loading.value) return
+    if (!formRef.value || loading.value || !hasCredentials.value) return
+
+    loading.value = true
 
     errorMessage.value = ''
 
@@ -152,8 +149,6 @@
       // validate() 在校验不通过时会 reject，这里统一转成 false
       const valid = await formRef.value.validate().catch(() => false)
       if (!valid) return
-
-      loading.value = true
 
       // 登录请求
       const { accessToken } = await fetchLogin({
@@ -195,6 +190,34 @@
 </style>
 
 <style lang="scss" scoped>
+  .login-page {
+    min-height: 100dvh;
+  }
+
+  .login-page > .login-illustration {
+    height: auto;
+  }
+
+  .login-content {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    padding: 76px 0 24px;
+  }
+
+  .login-content .auth-right-wrap {
+    position: relative;
+    inset: auto;
+    height: auto;
+    margin: 0;
+  }
+
+  .login-content .form {
+    height: auto;
+    padding: 0;
+  }
+
   .auth-form {
     margin-top: 25px;
   }

@@ -22,6 +22,7 @@ services:
   # 迁移 + Procrastinate 队列表初始化，只在启动时跑一次
   migrate:
     image: v3-backend
+    pull_policy: never
     container_name: compliance-migrate
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-compliance}:${POSTGRES_PASSWORD:-compliance}@db:5432/${POSTGRES_DB:-compliance}
@@ -35,6 +36,8 @@ services:
     restart: "no"
 
   backend:
+    image: v3-backend
+    pull_policy: never
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -56,6 +59,7 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3006}
+      PADDLE_OCR_TIMEOUT_SECONDS: ${PADDLE_OCR_TIMEOUT_SECONDS:-300}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     depends_on:
@@ -66,6 +70,7 @@ services:
 
   worker:
     image: v3-backend
+    pull_policy: never
     container_name: compliance-worker
     restart: unless-stopped
     environment:
@@ -73,6 +78,9 @@ services:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-compliance}:${POSTGRES_PASSWORD:-compliance}@db:5432/${POSTGRES_DB:-compliance}
       PROCRASTINATE_DATABASE_URL: postgresql://${POSTGRES_USER:-compliance}:${POSTGRES_PASSWORD:-compliance}@db:5432/${POSTGRES_DB:-compliance}
       PROCRASTINATE_CONCURRENCY: ${PROCRASTINATE_CONCURRENCY:-2}
+      PADDLE_OCR_TOKEN: ${PADDLE_OCR_TOKEN:-}
+      PADDLE_OCR_URL: ${PADDLE_OCR_URL:-https://paddleocr.aistudio-app.com/api/v2/ocr/jobs}
+      PADDLE_OCR_TIMEOUT_SECONDS: ${PADDLE_OCR_TIMEOUT_SECONDS:-300}
       JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-secret}
     command: ["python", "-m", "app.queue.worker"]
     depends_on:

@@ -1,65 +1,44 @@
-# HANDOFF
+# 项目交接
 
-> 工作规则见 `AGENTS.md`。读取优先级：HANDOFF.md → HANDOFF_CODE.md → docs/ADP_MAP.md → 源码；验收记录与阅读清单在 `TEST_TODO.md`，取舍见 `DECISIONS.md`。
+工程协作规则见 [AGENTS.md](AGENTS.md)。系统配置与前端 UX 修复已合并到 `codex/enterprise-review-ui`，运行方法见 [README.md](README.md)，验收证据见 [TEST_TODO.md](TEST_TODO.md)。
 
-## 当前状态（企业级前端改版 · codex/enterprise-review-ui）
+## 当前状态
 
-- 首页基于现有模拟任务展示四项状态计数和最近四条任务，可直达任务列表及材料核对工作台。首页文案有中英文。
-- 任务列表新增页头、醒目的新建入口、结果计数和状态标记。手机端在企业名称下直接显示状态，表格横向滚动可查看其余列。
-- 核对页统一任务摘要、材料标签和原件／识别文字区域。桌面为双栏，窄屏为上下布局。PDF 缩放、切材料和卸载时会取消过期渲染，适应宽度会随容器变化更新。
-- 视觉采用深海军蓝和青绿强调色，工作区支持浅色和深色。当前仍使用浏览器会话内的模拟任务数据。
-- 验收通过：`pnpm build`（含类型检查）；Chrome 通过本地同源代理测试实际生产产物，在 1440px 和 390px 核对首页、列表及材料页，验证筛选恢复、新建任务后首页计数、PDF 翻页与缩放、快速切换材料、OCR 预览及容器宽度变化。
+- 登录、注册、会话恢复、退出及健康检查使用 FastAPI 和 PostgreSQL。注册开关由后端执行。
+- 左侧一级菜单依序为「工作台」「我的任务」「新建任务」「核对工作台」。有配置管理权限的账号另可进入「系统配置」。工作台、任务列表和核对入口只读取当前账号的营业执照任务，区分加载、空态与失败重试。业务详情使用 `/tasks/:taskId/license`，原材料演示详情仍使用 `/tasks/:taskId/workbench`。
+- 真实业务任务为单页营业执照，上传、OCR 队列、字段核对与正式结果使用 PostgreSQL。原有演示数据继续按账号存入 sessionStorage，样例 PDF 使用本地 PDF.js Worker。
+- `/tasks/new` 先选业务类型，再选该业务配置的材料主体，上传单张 PNG，创建后进入 `/tasks/:taskId/license`。选项及上传上限从系统配置读取，选好主体与业务类型后开放上传。待核对项只提供接受和拒绝，拒绝后可回到该字段提交更正或补录。首次决定后选中下一待核对项，撤销和更正留在当前项。更正或补录须说明原因。直接拒绝或标记缺失读取当前设置，关闭原因开关后可一键保存。
+- 营业执照核对页将全部字段总览置于当前字段前，桌面双栏等高，核对区可独立滚动。专注模式平滑收起或恢复应用侧栏和顶栏，支持减少动态效果；总览与详情采用同一套浅色状态底色，序号统一白底，悬停 500ms 显示状态说明。详情右侧用图标表示状态并显示项次，撤销和更正通过图标按钮操作。字段卡、决定和校验反馈切换使用短淡入淡出。普通桌面页面沿用手动侧栏偏好，核对详情默认折叠，移动抽屉在导航时收起。字段进度、任务状态和专注模式集中在上方独立卡片，返回链接右侧展示材料信息。放大原图采用卡片式弹窗。
+- 系统配置覆盖注册、分层检查清单、PNG 上传上限、OCR 超时、OCR 方向校正和人工核对。清单包含业务类型、材料主体、材料类型、检查项和可选简介，保存在 PostgreSQL。配置中心将「检查清单」和「上传限制」独立分区。清单默认只读，图标可开启行内编辑、简介弹窗、排序或移除。简介最多 8000 字符。支持多分支展开、带影响提示的删除和逐次撤销。分类切换时内容淡入淡出，保存栏随面板高度平滑滑动。清单行支持轻微悬停放大，低宽度时分类移到内容上方。部署与授权见 [README.md](README.md#系统配置)。本机当前开发库已为指定账号授予配置权限，普通账号继续按权限过滤菜单。
+- 系统配置、我的任务、新建任务和核对工作台使用同一套标题栏。我的任务保留标题栏中的创建入口。
+- 工作标签移入顶栏主行，标签可横向滚动，管理菜单按钮固定在滚动区右侧。工作台四项统计采用紧凑横排卡片。
+- 当前界面统一简体中文。全局面包屑、语言切换及色弱模式已移除。
 
-## 前一阶段（CP8.2 · 压缩核对工作台布局 + 真实 PDF 预览）
+- 第二轮走查加入 OCR 队列作业关联与等待超时。失败任务可重新入队，继续执行的任务返回 409。本机开发库已应用 `20261202_0004`，当前 API 在 8011，运行同版本 OCR worker，3006 经本地配置代理。本机 3006 和 8011 由当前 macOS 用户会话中的 `com.local.compliance-v3-ui`、`com.local.compliance-v3-api` 托管。
+- 核对页在低视口优先显示当前字段、决策按钮和完成栏。总览可从顶部进度卡打开，原图默认完整适配，有滚动范围时给出提示。更正原因缺失会显示错误并聚焦原因框，已决定项保留状态并提供独立撤销。
+- 运行和验收见 [README.md](README.md)、[历史走查及回复](docs/projectReviewFiles/历史走查及对应的回复.md) 和 [配置中心走查回复](docs/projectReviewFiles/回复%20-%2020261202-系统配置-配置与材料走查报告.md)。
 
-- 已交付：认证后端（注册 / 登录 / 会话恢复 / 退出）、ADP 原生主布局、「我的任务」前端原型、工作台材料 OCR 预览区、**压缩后的核对工作台 + 真实 PDF 预览**。
-- 路由：`/dashboard`、`/tasks`（`TaskList`）、`/tasks/:taskId/workbench`（`TaskWorkbench`），均在 AppLayout 内且受保护；工作台靠 `meta.activePath='/tasks'` 保持侧栏高亮；面包屑为「我的任务 / 核对工作台」。
-- 布局：顶部**紧凑任务栏**（企业名 + 客户类型 + 状态 + 任务编号 + 创建时间 + 返回按钮，桌面单行、窄屏换行；长企业名截断并用气泡显示全称），下方**一套**双栏预览区，桌面用满剩余视口高度、两栏各自滚动（已去掉旧的 `clamp(320px,52vh,560px)` 固定高度），390px 上下布局。
-- 原文区按**材料格式**渲染：`image` 直接显示原图；`pages` 沿用 CP8.1 页图序列 + 手动翻页；`pdf` 用 `pdfjs-dist` 渲染真实 PDF（默认适应宽度、连续滚动、当前页/总页数、上一页/下一页、缩放），**Worker 用本地构建产物 `pdf.worker.min.mjs?url`**，开发与生产都可加载。
-- 右侧识别文字与页图解耦（`getOcrPages`）：PDF 样例没有识别结果 → 显示「暂无识别结果」；切材料即清空上一份材料的文字与页码。
-- 数据源仍是前端模拟：`frontend/src/mock/tasks.ts`（sessionStorage 键 `compliance-task-mock-v3`，材料新增 `format` / `source` 字段）+ `frontend/src/mock/previews.ts`。
-- 样例原件由代码生成（`frontend/scripts/generate-sample-materials.mjs`，无头 Chrome 出图）：`frontend/public/samples/license-scan.png`（900×1400 合成营业执照）与 `frontend/public/samples/charter.pdf`（3 页合成章程，页码醒目）；两者挂在种子 `T2026001` 上（材料 `M2026001-1` PDF / `M2026001-4` PNG）。
-- 附带项：新增 `frontend/src/assets/styles/core/hover.scss`，全局按钮 hover 反馈（上浮 1px + 阴影；文本型按钮只换背景），暗色模式跟随主题变量。
-- 验证：`vue-tsc --noEmit` 0 error；`pnpm build` ✓；浏览器逐项验收全过（截图 `docs/screenshots/cp82-*`）；**最终 SHA 已做干净克隆构建 + 生产产物试跑复验**，记录在 `TEST_TODO.md`（含 pdf.js 依赖 rAF、反向代理须保留 Host 两个环境坑）。
-- 未做（后续阶段）：真实上传、PaddleOCR 接口与轮询、PDF 缩略图 / 旋转 / 批注、`bbox` 与区域高亮、检查项摘录与人工决定、数据库改动。
+## 现有 API
 
-## 运行方式
+认证与用户接口使用 `{code,msg,data}`，客户端同时收到实际 HTTP 状态。注册成功是 HTTP 201、业务 `code=200`。
 
-- 全栈：`docker compose up -d --build`（db:5433 → migrate → backend:8000 + worker）；前端：`cd frontend && pnpm install --frozen-lockfile && pnpm dev` → http://localhost:3006
-- 本机后端：`cd backend && .venv/bin/alembic upgrade head && .venv/bin/python -m app.queue.setup` → `.venv/bin/uvicorn app.main:app --port 8000`；worker：`.venv/bin/python -m app.queue.worker`。
-- 开发账号：`.venv/bin/python -m app.scripts.create_dev_user --email demo@example.com`（`Demo@12345`）。
-- 测试：`backend` 下 `.venv/bin/python -m pytest -q`；`frontend` 下 `pnpm build`（= `vue-tsc --noEmit && vite build`）；样例重生成 `node frontend/scripts/generate-sample-materials.mjs`。
-
-## API 契约（统一包络 `{code,msg,data}`，失败用真实 HTTP 状态码）
-
-| 方法与路径 | 说明 |
+| 方法和路径 | 主要输入与结果 |
 | --- | --- |
-| `GET /api/v1/auth/config` | 公开配置 → `data.registrationEnabled` |
-| `POST /api/v1/auth/register` | 入参 `displayName/email/password` → 201；重复邮箱 409；注册关闭 403 |
-| `POST /api/v1/auth/login` | 入参 `email/password` → `data.accessToken` + refresh Cookie；密码错 401 |
-| `POST /api/v1/auth/refresh` | 读 Cookie 轮换 refresh → 新 `data.accessToken` |
-| `POST /api/v1/auth/logout` | 撤销 refresh 会话并清 Cookie，可重复调用 |
-| `GET /api/v1/user/info` | Bearer 鉴权 → `id/displayName/email` |
-| `GET /health` | 服务与数据库状态 |
+| `GET /api/v1/auth/config` | 公开读取 `data.registrationEnabled` |
+| `POST /api/v1/auth/register` | JSON `displayName/email/password`，返回用户信息。重复邮箱 409，注册关闭 403 |
+| `POST /api/v1/auth/login` | JSON `email/password`，返回 `data.accessToken` 并设置 refresh Cookie。凭据错误 401 |
+| `POST /api/v1/auth/refresh` | 读取并轮换 refresh Cookie，返回新 access token。无效会话 401 |
+| `POST /api/v1/auth/logout` | 撤销 refresh 会话、清 Cookie，允许重复调用，`data=null` |
+| `GET /api/v1/user/info` | Bearer access token，返回 `id/displayName/email/canManageSystemConfiguration` |
+| `GET /api/v1/system-configuration` | 管理员读取配置分类、字段、默认值、当前值及版本 |
+| `PATCH /api/v1/system-configuration` | 管理员提交 `{revision,changes}`，值为 `null` 时移除该项覆盖。旧版本返回 409 |
+| `GET /api/v1/license-tasks/creation-options` | 登录用户读取新建任务的业务、各业务可选主体和 PNG 上传上限 |
+| `GET /health` | 响应数据含服务、数据库与版本。数据库不可用时 HTTP 503 |
 
-> 任务与材料相关接口尚未定义，下一阶段在此表补充真实任务 API。
+营业执照 API 和配置见 [单页营业执照核对](docs/license-review.md)。
 
-## 已知问题
+## 交接边界
 
-- 样例原件与识别文字都是**合成数据**，不对应任何真实证照；`bbox`、真实页宽高、页码口径待接真实 OCR 后核对。
-- PDF 预览只支持读（滚动 / 翻页 / 缩放），缩略图、旋转、批注、区域高亮留到后续；长 PDF 未做懒渲染与虚拟滚动。
-- 退出只撤销 refresh 会话；已签发的 access token 在 15 分钟内仍可用（无黑名单，D6）。
-- 开发账号密码固定，仅限本地；生产需替换 `JWT_SECRET` 并置 `COOKIE_SECURE=true`。
-- 任务数据只存在浏览器 sessionStorage：换浏览器 / 无痕窗口即回到种子样例（D20）。
-- 侧栏为本地静态菜单，接真实后端菜单时才需要 `RouteRegistry` / `MenuProcessor`（D2、D8）；顶栏「通知」红点待产品确认；继承自上游：`build` 先跑 `vue-tsc` 而自动导入声明后生成，本工程用「声明文件入库」修复（D29），升级 vue/@vueuse/core/pinia 后需重新生成并提交。
-
-## 索引
-
-- 已读源码与调用关系：`HANDOFF_CODE.md`；验收记录 / 阅读清单 / 待办：`TEST_TODO.md`；取舍：`DECISIONS.md`；用法：`README.md`；上游结构：`docs/ADP_MAP.md`。
-
-## 企业级前端优化 · 阅读清单
-
-- 第一阶段（定位页面结构与视觉入口，10 个文件）：`frontend/src/views/index/index.vue`、`frontend/src/views/index/style.scss`、`frontend/src/views/dashboard/index.vue`、`frontend/src/views/tasks/list/index.vue`、`frontend/src/views/tasks/list/modules/task-search.vue`、`frontend/src/views/tasks/workbench/index.vue`（模板和样式）、`frontend/src/mock/tasks.ts`（类型与公开接口）、`frontend/src/components/core/layouts/art-menus/art-sidebar-menu/index.vue`（模板）、`frontend/src/components/core/layouts/art-menus/art-sidebar-menu/style.scss`、`frontend/vite.config.ts`（本地验收端口与代理）。
-- 第二阶段（核查表格工具栏、筛选、页面与顶栏集成，6 个文件）：`frontend/src/components/core/tables/art-table-header/index.vue`、`frontend/src/components/core/forms/art-search-bar/index.vue`、`frontend/src/components/core/layouts/art-page-content/index.vue`、`frontend/src/components/core/layouts/art-header-bar/index.vue`、`frontend/src/locales/langs/zh.json`、`frontend/src/locales/langs/en.json`。需要确认全屏工具依赖、窄屏筛选、顶栏的主题切换和工作台文案的语言行为。
-- 第三阶段（1 个文件）：浏览器在 PDF 放大后立即切换材料时捕获到 `RenderingCancelledException`，需读取 `frontend/src/components/business/pdf-viewer/index.vue` 的渲染任务取消与卸载逻辑。
-- 第四阶段（2 个文件）：核对列表升高行距是否兼容表格密度和全屏功能，只读 `frontend/src/components/core/tables/art-table/index.vue` 的密度与样式段和 `frontend/src/assets/styles/core/app.scss` 的表格卡片样式。
+- 退出撤销 refresh 会话。已签发的 access token 在到期前仍有效，默认 15 分钟（[D6](DECISIONS.md#认证与存储)）。
+- 固定字段映射直接用 OCR 数据，无法可靠映射的字段交人工核对。已用公开单页样例联调实际 PaddleOCR，六组候选值和原始 JSONL 均入库，样例保留待人工核对。多页 PDF 识别与公司章程核对继续后置。
+- [HANDOFF_CODE.md](HANDOFF_CODE.md) 维护当前代码入口，[DECISIONS.md](DECISIONS.md) 维护取舍及其演进。

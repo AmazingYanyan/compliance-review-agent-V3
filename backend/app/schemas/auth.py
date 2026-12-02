@@ -86,6 +86,10 @@ class UserResponse(BaseModel):
     email: str
 
 
+class UserInfoResponse(UserResponse):
+    can_manage_system_configuration: bool = Field(alias="canManageSystemConfiguration")
+
+
 class HealthResponse(BaseModel):
     """健康检查响应体。"""
 

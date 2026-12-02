@@ -8,7 +8,6 @@ import { mittBus } from '@/utils/sys'
 import { StorageConfig } from '@/utils'
 import { useTheme } from '@/hooks/core/useTheme'
 import { useCeremony } from '@/hooks/core/useCeremony'
-import { useSettingsState } from './useSettingsState'
 import { useSettingsHandlers } from './useSettingsHandlers'
 
 /**
@@ -21,15 +20,14 @@ export function useSettingsPanel() {
   // Composables
   const { openFestival, cleanup } = useCeremony()
   const { setSystemTheme, setSystemAutoTheme } = useTheme()
-  const { initColorWeak } = useSettingsState()
   const { domOperations } = useSettingsHandlers()
 
   // 响应式状态
   const showDrawer = ref(false)
 
   // 使用 VueUse breakpoints 优化性能
-  const breakpoints = useBreakpoints({ tablet: 1000 })
-  const isMobile = breakpoints.smaller('tablet')
+  const breakpoints = useBreakpoints({ tablet: 800 })
+  const isMobile = breakpoints.smallerOrEqual('tablet')
 
   // 记录窗口宽度变化前的菜单类型
   const getStoredDesktopMenuType = (): MenuTypeEnum | undefined => {
@@ -101,24 +99,20 @@ export function useSettingsPanel() {
             beforeMenuType.value = menuType.value
             if (menuType.value !== MenuTypeEnum.LEFT) {
               setStoredDesktopMenuType(menuType.value)
-              useSettingsState().switchMenuLayouts(MenuTypeEnum.LEFT)
+              settingStore.switchMenuLayouts(MenuTypeEnum.LEFT)
               hasChangedMenu.value = true
             }
           }
-
-          settingStore.setMenuOpen(false)
         } else {
           // 恢复桌面端布局
           if (hasChangedMenu.value && beforeMenuType.value) {
             if (menuType.value === MenuTypeEnum.LEFT) {
-              useSettingsState().switchMenuLayouts(beforeMenuType.value)
+              settingStore.switchMenuLayouts(beforeMenuType.value)
             }
 
             clearStoredDesktopMenuType()
             hasChangedMenu.value = false
           }
-
-          settingStore.setMenuOpen(true)
         }
       },
       { immediate: true }
@@ -197,7 +191,6 @@ export function useSettingsPanel() {
       mittBus.on('openSetting', openSetting)
       themeHandlers.initSystemColor()
       themeCleanup = themeHandlers.listenerSystemTheme()
-      initColorWeak()
 
       // 设置盒子模式
       const boxMode = settingStore.boxBorderMode ? 'border-mode' : 'shadow-mode'

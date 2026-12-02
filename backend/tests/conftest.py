@@ -111,6 +111,10 @@ async def prepared_database() -> None:
 async def clean_tables(prepared_database: None):
     """每个用例前清空业务表与队列表，保证用例之间互不影响。"""
     async with engine.begin() as conn:
+        await conn.execute(text(
+            "UPDATE system_configuration SET revision = 0, overrides = '{}', "
+            "updated_at = NULL, updated_by = NULL"
+        ))
         await conn.execute(text("TRUNCATE users, refresh_tokens RESTART IDENTITY CASCADE"))
         await conn.execute(
             text(

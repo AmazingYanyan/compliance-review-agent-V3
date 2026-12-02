@@ -1,7 +1,7 @@
 <!-- 任务列表搜索栏：企业名称 + 任务状态 -->
 <template>
   <ArtSearchBar
-    ref="searchBarRef"
+    is-expand
     v-model="formData"
     :items="formItems"
     @search="handleSearch"
@@ -11,7 +11,7 @@
 </template>
 
 <script setup lang="ts">
-  import { TASK_STATUS_OPTIONS, type TaskListQuery } from '@/mock/tasks'
+  import type { TaskListQuery } from '@/mock/tasks'
 
   interface Props {
     /** 筛选条件 */
@@ -26,8 +26,6 @@
 
   const props = defineProps<Props>()
   const emit = defineEmits<Emits>()
-
-  const searchBarRef = ref()
 
   // 表单数据双向绑定
   const formData = computed({
@@ -49,7 +47,12 @@
       type: 'select',
       props: {
         placeholder: '请选择任务状态',
-        options: TASK_STATUS_OPTIONS
+        options: [
+          { value: 'all', label: '全部状态' },
+          { value: 'pending', label: '识别阶段（含失败）' },
+          { value: 'in_review', label: '待人工核对' },
+          { value: 'completed', label: '已完成' }
+        ]
       }
     }
   ])

@@ -108,6 +108,7 @@ export function adaptUserInfo(raw: Api.Auth.RawUserInfo): Api.Auth.UserInfo {
     id: raw.id,
     displayName: raw.displayName,
     email: raw.email,
+    canManageSystemConfiguration: raw.canManageSystemConfiguration,
     userName: raw.displayName,
     username: raw.displayName,
     roles: ['R_USER'],

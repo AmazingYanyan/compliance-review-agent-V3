@@ -1,1 +1,10 @@
-pnpm dlx commitlint --edit $1
+root="$(git rev-parse --show-toplevel)"
+
+case "$1" in
+  /*) message_file="$1" ;;
+  *) message_file="$root/$1" ;;
+esac
+
+# pnpm 的 --dir 只对 run 生效，exec 不会在目标目录下解析 node_modules/.bin，
+# 因此这里切到 frontend 目录再执行，保证能拿到 commitlint 与该目录下的配置。
+cd "$root/frontend" && pnpm exec commitlint --edit "$message_file"
