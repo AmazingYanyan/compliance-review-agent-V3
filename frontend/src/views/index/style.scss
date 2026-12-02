@@ -33,6 +33,10 @@
     height: 100vh;
     overflow: auto;
 
+    &:has(.configuration-page) {
+      scrollbar-gutter: stable;
+    }
+
     #app-header {
       position: sticky;
       top: 0;
@@ -77,6 +81,10 @@
 }
 
 @media only screen and (width <= 800px) {
+  :global(html:has(.configuration-page)) {
+    scrollbar-gutter: stable;
+  }
+
   .app-layout {
     position: relative;
 
@@ -195,6 +203,7 @@
 :global(.app-layout:has(.license-review) #app-header) {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 :global(.app-layout:has(.license-review) #app-header > .review-header) {

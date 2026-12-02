@@ -1,20 +1,8 @@
 <!-- 顶部栏 -->
 <template>
-  <div
-    class="review-header w-full bg-[var(--default-bg-color)]"
-    :class="[
-      tabStyle === 'tab-card' || tabStyle === 'tab-google' ? 'mb-5 max-sm:mb-3 !bg-box' : ''
-    ]"
-  >
-    <div
-      class="relative box-border flex-b h-15 leading-15 select-none"
-      :class="[
-        tabStyle === 'tab-card' || tabStyle === 'tab-google'
-          ? 'border-b border-[var(--art-card-border)]'
-          : ''
-      ]"
-    >
-      <div class="flex-c flex-1 min-w-0 leading-15" style="display: flex">
+  <div class="review-header w-full bg-[var(--default-bg-color)]">
+    <div class="relative box-border flex h-15 items-center justify-between select-none">
+      <div class="flex-c min-w-0 leading-15">
         <!-- 系统信息  -->
         <div class="flex-c c-p" @click="toHome" v-if="isTopMenu">
           <ArtLogo class="pl-4.5" />
@@ -61,7 +49,9 @@
         <ArtMixedMenu v-if="isTopLeftMenu" :list="menuList" />
       </div>
 
-      <div class="flex-c gap-2.5">
+      <ArtWorkTab class="min-w-0 flex-1" />
+
+      <div class="ml-auto flex-c shrink-0 gap-2.5 max-sm:gap-1">
         <!-- 搜索 -->
         <div
           v-if="shouldShowGlobalSearch"
@@ -133,9 +123,6 @@
       </div>
     </div>
 
-    <!-- 标签页 -->
-    <ArtWorkTab />
-
     <!-- 通知 -->
     <ArtNotification v-model:value="showNotice" ref="notice" />
   </div>
@@ -179,7 +166,7 @@
     fastEnterMinWidth: headerBarFastEnterMinWidth
   } = useHeaderBar()
 
-  const { effectiveMenuOpen: menuOpen, menuType, isDark, tabStyle } = storeToRefs(settingStore)
+  const { effectiveMenuOpen: menuOpen, menuType, isDark } = storeToRefs(settingStore)
 
   const { menuList } = storeToRefs(menuStore)
 

@@ -31,14 +31,23 @@
         <span v-else-if="loading" class="review-data-label" role="status">正在加载任务…</span>
       </div>
       <dl v-if="!loading && !loadFailed" class="review-metrics">
-        <div v-for="metric in metrics" :key="metric.label" class="review-metric">
+        <div
+          v-for="(metric, index) in metrics"
+          :key="metric.tone"
+          class="review-metric"
+          :style="{ '--metric-index': index }"
+        >
           <dt>
             <span class="review-metric__icon" :class="'review-metric__icon--' + metric.tone">
               <ElIcon aria-hidden="true"><component :is="metric.icon" /></ElIcon>
             </span>
-            {{ metric.label }}
+            <span>{{ metric.label }}</span>
           </dt>
-          <dd>{{ metric.count }}</dd>
+          <dd>
+            <Transition name="dashboard-number" mode="out-in">
+              <span :key="metric.count">{{ metric.count }}</span>
+            </Transition>
+          </dd>
         </div>
       </dl>
     </section>
@@ -127,6 +136,7 @@
   .dashboard-page {
     display: grid;
     gap: 24px;
+    align-content: start;
     max-width: 1360px;
     padding: 6px 0 24px;
     margin-inline: auto;
@@ -273,11 +283,30 @@
   }
 
   .review-metric {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
     min-width: 0;
-    padding: 16px 18px;
+    min-height: 64px;
+    padding: 12px 16px;
     background: var(--review-surface);
     border: 1px solid var(--review-line);
     border-radius: 13px;
+    transition:
+      border-color 180ms ease,
+      box-shadow 180ms ease,
+      transform 180ms ease;
+    animation: dashboard-metric-in 220ms ease backwards;
+    animation-delay: calc(var(--metric-index) * 35ms);
+
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--el-color-primary-light-7);
+        box-shadow: 0 4px 12px color-mix(in srgb, var(--review-ink) 7%, transparent);
+        transform: translateY(-2px);
+      }
+    }
 
     dt {
       display: flex;
@@ -288,11 +317,55 @@
     }
 
     dd {
-      margin: 8px 0 0;
-      font-size: 29px;
+      min-width: 1ch;
+      margin: 0;
+      font-size: clamp(20px, 2.5vw, 27px);
       font-weight: 700;
       font-variant-numeric: tabular-nums;
-      line-height: 1.2;
+      line-height: 1;
+      text-align: end;
+
+      span {
+        display: block;
+      }
+    }
+  }
+
+  @keyframes dashboard-metric-in {
+    from {
+      opacity: 0;
+      translate: 0 4px;
+    }
+
+    to {
+      opacity: 1;
+      translate: 0;
+    }
+  }
+
+  .dashboard-number-enter-active,
+  .dashboard-number-leave-active {
+    transition:
+      opacity 120ms ease,
+      translate 120ms ease;
+  }
+
+  .dashboard-number-enter-from,
+  .dashboard-number-leave-to {
+    opacity: 0;
+    translate: 0 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .review-metric,
+    .dashboard-number-enter-active,
+    .dashboard-number-leave-active {
+      transition: none;
+      animation: none;
+    }
+
+    .review-metric:hover {
+      transform: none;
     }
   }
 
@@ -411,7 +484,19 @@
     }
 
     .review-metric {
-      padding: 12px;
+      gap: 6px;
+      min-height: 56px;
+      padding: 8px;
+
+      dt {
+        gap: 5px;
+      }
+    }
+
+    .review-metric__icon {
+      width: 26px;
+      height: 26px;
+      font-size: 14px;
     }
 
     .review-queue {

@@ -1,6 +1,14 @@
 import request from '@/utils/http'
 
-export type SettingValue = boolean | number | string[]
+export type ChecklistNode =
+  | { name: string; children: ChecklistNode[] }
+  | { name: string; description: string }
+
+export interface ReviewChecklist {
+  businesses: ChecklistNode[]
+}
+
+export type SettingValue = boolean | number | ReviewChecklist
 
 interface FieldBase {
   key: string
@@ -20,11 +28,11 @@ export type SettingField =
       unit: string
     })
   | (FieldBase & {
-      kind: 'options'
-      value: string[]
-      defaultValue: string[]
-      maximum: number
-      maxOptions: number
+      kind: 'checklist'
+      value: ReviewChecklist
+      defaultValue: ReviewChecklist
+      maxSiblings: number
+      maxNodes: number
     })
 
 export interface ConfigurationSection {

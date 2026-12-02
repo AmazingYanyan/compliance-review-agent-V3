@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 import psycopg
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -22,12 +22,16 @@ from app.db.models import User
 from app.db.session import get_db
 from app.queue.app import recognize_business_license
 from app.services.license_ocr import FIELDS, normalize_value
+from app.services.review_checklist import checklist_from, license_subjects_by_business
 from app.services.system_configuration import (
-    BUSINESSES, MAX_UPLOAD_MB, MIB, REJECTION_REASON, SUBJECTS, UPLOAD_LIMIT,
+    MAX_UPLOAD_MB, MIB, REJECTION_REASON, UPLOAD_LIMIT,
     load_configuration, value_for,
 )
 
 router = APIRouter(prefix="/license-tasks", tags=["营业执照核对"])
+QUEUE_WAIT_SECONDS = 300
+OCR_GRACE_SECONDS = 60
+OCR_TASK_NAME = recognize_business_license.name
 
 
 class ReviewDecision(BaseModel):
@@ -80,16 +84,25 @@ def summary(task: LicenseTask) -> dict:
     }
 
 
-def detail(task: LicenseTask) -> dict:
+async def rejection_reason_required(session: AsyncSession) -> bool:
+    return bool(value_for((await load_configuration(session)).overrides, REJECTION_REASON))
+
+
+def detail(task: LicenseTask, require_rejection_reason: bool) -> dict:
     retry_at = None
-    if task.status == "processing" and task.started_at:
-        retry_at = task.started_at + timedelta(seconds=(task.ocr_timeout_seconds or settings.paddle_ocr_timeout_seconds) + 60)
+    if task.status == "queued":
+        retry_at = task.queued_at + timedelta(seconds=QUEUE_WAIT_SECONDS)
+    elif task.status == "processing" and task.started_at:
+        timeout = task.ocr_timeout_seconds or settings.paddle_ocr_timeout_seconds
+        retry_at = task.started_at + timedelta(seconds=timeout + OCR_GRACE_SECONDS)
     return {
         **summary(task),
         "revision": task.revision,
-        "requireRejectionReason": task.require_rejection_reason,
+        "requireRejectionReason": require_rejection_reason,
         "error": task.error_message,
         "retryAt": retry_at.isoformat() if retry_at else None,
+        "ocrStartedAt": task.started_at.isoformat() if task.started_at else None,
+        "ocrTimeoutSeconds": task.ocr_timeout_seconds,
         "ocrValues": task.ocr_values,
         "decisions": task.decisions,
         "completedAt": task.completed_at.isoformat() if task.completed_at else None,
@@ -106,8 +119,57 @@ async def owned_task(
     return task
 
 
+async def reconcile_ocr_failures(
+    session: AsyncSession, owner_id: int, task_id: UUID | None = None
+) -> None:
+    # Rows from before this release find their latest queue job by task and attempt.
+    # The UPDATE rechecks the attempt and status if a worker advances the row concurrently.
+    result = await session.execute(text("""
+        UPDATE license_tasks AS task
+        SET status = 'failed', error_message = CASE
+            WHEN task.status = 'queued' THEN '识别未能开始，可能是队列等待超时或作业失败。请重新识别。'
+            ELSE '识别作业已中断或超时，可以重新识别。'
+        END
+        WHERE task.owner_id = :owner_id
+          AND (CAST(:task_id AS uuid) IS NULL OR task.id = CAST(:task_id AS uuid))
+          AND task.status IN ('queued', 'processing')
+          AND (
+            COALESCE(
+              (SELECT job.status::text FROM procrastinate_jobs AS job
+               WHERE job.id = task.queue_job_id),
+              (SELECT job.status::text FROM procrastinate_jobs AS job
+               WHERE task.queue_job_id IS NULL AND job.task_name = :task_name
+                 AND job.args->>'task_id' = task.id::text
+                 AND job.args->>'attempt' = task.attempt::text
+               ORDER BY job.id DESC LIMIT 1)
+            ) NOT IN ('todo', 'doing')
+            OR (task.status = 'queued' AND task.queued_at <= NOW() - make_interval(secs => :queue_wait))
+            OR (task.status = 'processing' AND task.started_at <= NOW() - make_interval(
+                secs => COALESCE(task.ocr_timeout_seconds, :ocr_timeout) + :ocr_grace))
+          )
+        RETURNING task.id
+    """), {
+        "owner_id": owner_id, "task_id": task_id, "task_name": OCR_TASK_NAME,
+        "queue_wait": QUEUE_WAIT_SECONDS, "ocr_timeout": settings.paddle_ocr_timeout_seconds,
+        "ocr_grace": OCR_GRACE_SECONDS,
+    })
+    if result.first() is not None:
+        await session.commit()
+
+
+async def defer_license_ocr(conn: psycopg.AsyncConnection, task_id: UUID, attempt: int) -> None:
+    job_id = await recognize_business_license.configure(connection=conn).defer_async(
+        task_id=str(task_id), attempt=attempt
+    )
+    await conn.execute(
+        "UPDATE license_tasks SET queue_job_id = %s WHERE id = %s",
+        (job_id, task_id),
+    )
+
+
 @router.get("")
 async def list_license_tasks(user: User = Depends(get_current_user), session: AsyncSession = Depends(get_db)):
+    await reconcile_ocr_failures(session, user.id)
     query = select(LicenseTask).where(LicenseTask.owner_id == user.id).order_by(LicenseTask.created_at.desc())
     return success([summary(task) for task in (await session.scalars(query)).all()])
 
@@ -117,9 +179,11 @@ async def creation_options(
     _user: User = Depends(get_current_user), session: AsyncSession = Depends(get_db),
 ):
     config = (await load_configuration(session)).overrides
+    subjects_by_business = license_subjects_by_business(checklist_from(config))
     return success({
-        "subjects": value_for(config, SUBJECTS),
-        "businesses": value_for(config, BUSINESSES),
+        "subjects": list(dict.fromkeys(subject for subjects in subjects_by_business.values() for subject in subjects)),
+        "businesses": list(subjects_by_business),
+        "subjectsByBusiness": subjects_by_business,
         "maxUploadMb": value_for(config, UPLOAD_LIMIT),
     })
 
@@ -138,8 +202,10 @@ async def create_license_task(
     )
     config = (await load_configuration(session)).overrides
     upload_mb = MAX_UPLOAD_MB if existing else value_for(config, UPLOAD_LIMIT)
-    if not existing and (subject not in value_for(config, SUBJECTS) or business not in value_for(config, BUSINESSES)):
-        raise AppError(422, "材料主体或业务类型已变更，请重新加载任务选项。")
+    if not existing:
+        subjects_by_business = license_subjects_by_business(checklist_from(config))
+        if subject not in subjects_by_business.get(business, ()):
+            raise AppError(422, "这组业务类型和材料主体未配置营业执照，请重新选择。")
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > upload_mb * MIB:
@@ -160,20 +226,20 @@ async def create_license_task(
             (task_id, user.id, subject, business, source, digest, value_for(config, REJECTION_REASON)),
         )
         if await result.fetchone():
-            await recognize_business_license.configure(connection=conn).defer_async(
-                task_id=str(task_id), attempt=1
-            )
+            await defer_license_ocr(conn, task_id, 1)
     task = await owned_task(session, user.id, task_id)
     if (task.source_sha256, task.subject, task.business) != (digest, subject, business):
         raise AppError(409, "这条任务已存在，请返回任务列表查看。")
-    return success(detail(task))
+    return success(detail(task, await rejection_reason_required(session)))
 
 
 @router.get("/{task_id}")
 async def get_license_task(
     task_id: UUID, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_db)
 ):
-    return success(detail(await owned_task(session, user.id, task_id)))
+    await reconcile_ocr_failures(session, user.id, task_id)
+    task = await owned_task(session, user.id, task_id)
+    return success(detail(task, await rejection_reason_required(session)))
 
 
 @router.get("/{task_id}/image")
@@ -192,29 +258,25 @@ async def get_license_image(
 async def retry_ocr(
     task_id: UUID, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_db)
 ):
+    await reconcile_ocr_failures(session, user.id, task_id)
     async with await psycopg.AsyncConnection.connect(settings.procrastinate_conninfo) as conn:
         result = await conn.execute(
             """
             UPDATE license_tasks
             SET status = 'queued', attempt = attempt + 1, error_message = NULL,
-                started_at = NULL, ocr_timeout_seconds = NULL
-            WHERE id = %s AND owner_id = %s AND (
-                status = 'failed' OR (status = 'processing' AND started_at <
-                    NOW() - make_interval(secs => COALESCE(ocr_timeout_seconds, %s) + 60))
-            )
+                queued_at = NOW(), started_at = NULL, ocr_timeout_seconds = NULL
+            WHERE id = %s AND owner_id = %s AND status = 'failed'
             RETURNING attempt
             """,
-            (task_id, user.id, settings.paddle_ocr_timeout_seconds),
+            (task_id, user.id),
         )
         row = await result.fetchone()
         if row:
-            await recognize_business_license.configure(connection=conn).defer_async(
-                task_id=str(task_id), attempt=row[0]
-            )
+            await defer_license_ocr(conn, task_id, row[0])
     task = await owned_task(session, user.id, task_id)
-    if not row and task.status not in ("queued", "processing"):
-        raise AppError(409, "当前任务无法重新识别。")
-    return success(detail(task))
+    if not row:
+        raise AppError(409, "当前任务仍在等待、识别中或已结束，暂无可重试的失败。")
+    return success(detail(task, await rejection_reason_required(session)))
 
 
 def require_reviewable(task: LicenseTask, revision: int):
@@ -231,12 +293,13 @@ async def save_license_decision(
         raise AppError(404, "核对字段不存在。")
     task = await owned_task(session, user.id, task_id, lock=True)
     require_reviewable(task, request.revision)
+    require_reason = await rejection_reason_required(session)
     decisions = dict(task.decisions)
     ocr_value = task.ocr_values.get(field)
     if request.action == "undo":
         previous = decisions.pop(field, None)
         if previous is None:
-            return success(detail(task))
+            return success(detail(task, require_reason))
         decision = {"action": "undo", "previous": previous}
     elif request.action == "accept":
         if not ocr_value:
@@ -246,9 +309,11 @@ async def save_license_decision(
     else:
         reason = (request.reason or "").strip()
         entered_value = (request.value or "").strip()
+        if entered_value and decisions.get(field, {}).get("action") != "reject":
+            raise AppError(422, "请先拒绝该字段，再提交更正值。")
         if entered_value and not reason:
             raise AppError(422, "提交更正值时请填写拒绝原因。")
-        if task.require_rejection_reason and not reason:
+        if require_reason and not reason:
             raise AppError(422, "拒绝识别值时请填写原因。")
         value = normalize_value(field, entered_value) if entered_value else None
         if entered_value and value is None:
@@ -263,7 +328,7 @@ async def save_license_decision(
         task_id=task.id, revision=task.revision, reviewer_id=user.id, field=field, decision=decision,
     ))
     await session.commit()
-    return success(detail(task))
+    return success(detail(task, require_reason))
 
 
 @router.post("/{task_id}/complete")
@@ -273,7 +338,7 @@ async def complete_license_review(
 ):
     task = await owned_task(session, user.id, task_id, lock=True)
     if task.status == "completed" and request.revision in (task.revision - 1, task.revision):
-        return success(detail(task))
+        return success(detail(task, await rejection_reason_required(session)))
     require_reviewable(task, request.revision)
     if not FIELDS.keys() <= task.decisions.keys():
         raise AppError(422, "请先核对全部六项字段。")
@@ -292,4 +357,4 @@ async def complete_license_review(
         field="complete", decision={"action": "complete", "values": values},
     ))
     await session.commit()
-    return success(detail(task))
+    return success(detail(task, await rejection_reason_required(session)))

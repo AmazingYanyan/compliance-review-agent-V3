@@ -1,9 +1,6 @@
 <template>
   <div class="review-entry">
-    <header class="review-entry__heading">
-      <h1>核对工作台</h1>
-      <p>选择一项任务，进入材料核对。</p>
-    </header>
+    <ReviewPageHeader title="核对工作台" icon="ri:task-line" />
 
     <section class="review-entry__panel" aria-labelledby="review-task-picker">
       <h2 id="review-task-picker">选择任务</h2>
@@ -40,6 +37,7 @@
 </template>
 
 <script setup lang="ts">
+  import ReviewPageHeader from '@/components/business/review-page-header/index.vue'
   import { ArrowRight, OfficeBuilding } from '@element-plus/icons-vue'
   import { useTaskDirectory } from '@/hooks/core/useTaskDirectory'
 
@@ -54,22 +52,6 @@
     padding: 18px 0 28px;
     margin-inline: auto;
     color: var(--review-ink);
-  }
-
-  .review-entry__heading {
-    margin-bottom: 18px;
-
-    h1 {
-      margin: 0;
-      font-size: clamp(25px, 3vw, 32px);
-      font-weight: 700;
-    }
-
-    p {
-      margin: 6px 0 0;
-      font-size: 14px;
-      color: var(--review-muted);
-    }
   }
 
   .review-entry__panel {

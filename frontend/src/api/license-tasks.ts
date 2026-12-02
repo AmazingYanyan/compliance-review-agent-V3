@@ -39,6 +39,7 @@ export interface LicenseSummary {
 export interface LicenseCreationOptions {
   subjects: string[]
   businesses: string[]
+  subjectsByBusiness: Record<string, string[]>
   maxUploadMb: number
 }
 
@@ -47,6 +48,8 @@ export interface LicenseTask extends LicenseSummary {
   revision: number
   error: string | null
   retryAt: string | null
+  ocrStartedAt: string | null
+  ocrTimeoutSeconds: number | null
   ocrValues: Partial<Record<LicenseField, string | null>>
   decisions: Partial<Record<LicenseField, FieldDecision>>
   completedAt: string | null
@@ -102,7 +105,7 @@ export function saveLicenseField(
   id: string,
   key: LicenseField,
   revision: number,
-  decision: { action: 'accept' | 'undo' } | { action: 'reject'; value: string; reason: string }
+  decision: { action: 'accept' | 'undo' } | { action: 'reject'; value?: string; reason?: string }
 ) {
   return request.put<LicenseTask>({
     url: base + '/' + id + '/fields/' + key,

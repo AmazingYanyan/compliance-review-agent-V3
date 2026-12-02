@@ -1,28 +1,84 @@
 <template>
-  <div class="license-review" :class="{ 'license-review--focus': focusMode }">
-    <header class="license-header">
-      <div>
-        <RouterLink class="license-back" :to="{ name: 'ReviewWorkbenchEntry' }">
-          <ElIcon aria-hidden="true"><ArrowLeft /></ElIcon> 返回核对工作台
-        </RouterLink>
+  <div
+    class="license-review"
+    :class="{ 'license-review--focus': focusMode }"
+    :style="{
+      '--license-header-height': headerHeight + 'px',
+      '--license-app-header-height': appHeaderHeight + 'px'
+    }"
+  >
+    <header ref="pageHeader" class="license-header">
+      <div class="license-context">
+        <div class="license-context-line">
+          <RouterLink class="license-back" :to="{ name: 'ReviewWorkbenchEntry' }">
+            <ElIcon aria-hidden="true"><ArrowLeft /></ElIcon> 返回核对工作台
+          </RouterLink>
+          <p v-if="task" class="license-context-meta">
+            {{ task.subject }} · {{ task.business }} · 单页营业执照
+          </p>
+        </div>
         <h1>{{ task?.companyName ?? '营业执照核对' }}</h1>
-        <p v-if="task">{{ task.subject }} · {{ task.business }} · 单页营业执照</p>
       </div>
-      <div class="license-header-controls">
-        <span v-if="task" class="license-state" :data-state="task.status">
-          {{ LICENSE_STATUS_TEXT[task.status] }}
-        </span>
-        <button
-          v-if="task"
-          type="button"
-          class="license-button license-focus-toggle"
-          :aria-pressed="focusMode"
-          @click="focusMode = !focusMode"
-        >
-          <ElIcon aria-hidden="true"><component :is="focusMode ? Close : FullScreen" /></ElIcon>
-          {{ focusMode ? '退出专注模式' : '专注模式' }}
-        </button>
-      </div>
+
+      <section
+        v-if="task"
+        class="license-card license-review-summary"
+        aria-labelledby="checks-title"
+      >
+        <div class="license-summary-top">
+          <h2 id="checks-title">{{ reviewAvailable ? '字段核对' : '材料识别' }}</h2>
+          <div class="license-header-controls">
+            <span class="license-state" :data-state="task.status">
+              {{ LICENSE_STATUS_TEXT[task.status] }}
+            </span>
+            <button
+              type="button"
+              class="license-button license-button--compact license-focus-toggle"
+              :aria-pressed="focusMode"
+              @click="focusMode = !focusMode"
+            >
+              <ElIcon aria-hidden="true"><component :is="focusMode ? Close : FullScreen" /></ElIcon>
+              {{ focusMode ? '退出专注模式' : '专注模式' }}
+            </button>
+          </div>
+        </div>
+
+        <template v-if="reviewAvailable">
+          <div class="license-summary-progress">
+            <progress
+              class="license-progress-bar"
+              :value="task.reviewedCount"
+              :max="LICENSE_FIELDS.length"
+              aria-label="字段核对进度"
+            />
+            <span class="license-progress">
+              <strong>{{ task.reviewedCount }}</strong> / {{ LICENSE_FIELDS.length }} 已核对
+            </span>
+          </div>
+          <div class="license-summary-tools">
+            <p>对照原图逐项确认，可用 ← / → 切换字段。</p>
+            <button
+              v-if="imageUrl"
+              class="license-button license-button--compact license-mobile-source"
+              type="button"
+              @click="imageOpen = true"
+              >查看原图</button
+            >
+            <button
+              type="button"
+              class="license-icon-action"
+              aria-label="全部核对项"
+              aria-controls="license-field-overview"
+              :aria-expanded="compactReview ? overviewOpen : undefined"
+              :disabled="busy || correctionOpen"
+              @click="showOverview"
+            >
+              <ElIcon aria-hidden="true"><List /></ElIcon>
+              <span class="license-action-tooltip" aria-hidden="true">全部核对项</span>
+            </button>
+          </div>
+        </template>
+      </section>
     </header>
 
     <div v-if="!task" class="license-card license-message" :role="loadError ? 'alert' : 'status'">
@@ -58,10 +114,11 @@
           ref="imagePane"
           class="license-image-area"
           :class="{ 'license-image-area--actual': actualSize }"
-          :tabindex="actualSize ? 0 : undefined"
+          :tabindex="imageOverflows ? 0 : undefined"
+          :aria-describedby="imageOverflows ? 'license-image-overflow' : undefined"
           aria-label="营业执照图像预览"
         >
-          <img v-if="imageUrl" :src="imageUrl" alt="待核对的营业执照原图" />
+          <img v-if="imageUrl" :src="imageUrl" alt="待核对的营业执照原图" @load="measureImage" />
           <div v-else class="license-message" :role="imageError ? 'alert' : 'status'">
             <p>{{ imageError || '正在加载原图…' }}</p>
             <button v-if="imageError" type="button" class="license-button" @click="loadImage"
@@ -69,188 +126,227 @@
             >
           </div>
         </div>
+        <p v-if="imageOverflows" id="license-image-overflow" class="license-image-hint">
+          原图超出预览区域，滚动可查看其余部分。
+        </p>
       </section>
 
       <section
-        v-if="task.status === 'ready' || task.status === 'completed'"
+        v-if="reviewAvailable"
         class="license-card license-checks"
         aria-labelledby="checks-title"
         @keydown="handleFieldKeys"
       >
-        <div class="license-review-sticky">
-          <div class="license-card-heading">
+        <Transition name="review-fade">
+          <div
+            v-show="!compactReview || overviewOpen"
+            id="license-field-overview"
+            ref="fieldOverview"
+            class="license-field-overview"
+          >
+            <h3>全部核对项</h3>
+            <nav class="license-fields" aria-label="选择核对字段">
+              <button
+                v-for="(field, index) in LICENSE_FIELDS"
+                :key="field.key"
+                type="button"
+                :class="{ 'is-selected': selected === field.key }"
+                :aria-pressed="selected === field.key"
+                :data-field-status="summaryStatus(task.decisions[field.key])"
+                :aria-label="field.label + '，' + summaryStatus(task.decisions[field.key])"
+                :disabled="busy || correctionOpen"
+                @click="navigateToField(field.key)"
+              >
+                <span class="license-field-index">{{ index + 1 }}</span>
+                <span class="license-field-name">{{ field.label }}</span>
+                <span class="license-field-tooltip" aria-hidden="true">
+                  {{ summaryStatus(task.decisions[field.key]) }}
+                </span>
+              </button>
+            </nav>
+          </div>
+        </Transition>
+
+        <div class="license-point-slot">
+          <Transition name="review-fade" mode="out-in" @after-enter="focusSelectedPoint">
             <div
-              ><h2 id="checks-title">字段核对</h2
-              ><p>对照原图逐项确认，可用 ← / → 切换字段。</p></div
+              :key="selected"
+              class="license-point"
+              :data-review-field="selected"
+              :data-field-status="summaryStatus(currentDecision)"
             >
-            <button
-              v-if="imageUrl"
-              class="license-button license-mobile-source"
-              type="button"
-              @click="imageOpen = true"
-              >查看原图</button
-            >
-            <span class="license-progress"
-              ><strong>{{ task.reviewedCount }}</strong> / {{ LICENSE_FIELDS.length }} 已核对</span
-            >
-          </div>
-          <progress
-            class="license-progress-bar"
-            :value="task.reviewedCount"
-            :max="LICENSE_FIELDS.length"
-            aria-label="字段核对进度"
-          />
-        </div>
-        <div class="license-field-overview">
-          <h3>全部核对项</h3>
-          <nav class="license-fields" aria-label="选择核对字段">
-            <button
-              v-for="(field, index) in LICENSE_FIELDS"
-              :key="field.key"
-              type="button"
-              :class="{ 'is-selected': selected === field.key }"
-              :aria-pressed="selected === field.key"
-              :data-decision="task.decisions[field.key]?.action"
-              :disabled="busy || correctionOpen"
-              @click="navigateToField(field.key)"
-            >
-              <span class="license-field-index">{{ index + 1 }}</span>
-              <span class="license-field-name">{{ field.label }}</span>
-              <span class="license-field-status" :data-decision="task.decisions[field.key]?.action">
-                {{ decisionLabel(task.decisions[field.key]) }}
-              </span>
-            </button>
-          </nav>
-        </div>
-
-        <div class="license-point">
-          <div class="license-point-heading">
-            <div>
-              <p class="license-point-step"
-                >第 {{ selectedIndex + 1 }} 项，共 {{ LICENSE_FIELDS.length }} 项</p
-              >
-              <h3 ref="pointHeading" tabindex="-1">{{ selectedLabel }}</h3>
-            </div>
-            <span :data-decision="currentDecision?.action" class="license-field-status">{{
-              decisionLabel(currentDecision)
-            }}</span>
-          </div>
-          <dl class="license-values">
-            <dt>OCR 识别值</dt>
-            <dd :class="{ 'is-missing': !recognizedValue }">{{
-              recognizedValue || '未提取到字段'
-            }}</dd>
-            <template v-if="currentDecision?.action === 'reject'">
-              <dt>人工核对值</dt>
-              <dd>{{ currentDecision.value || '未填写' }}</dd>
-              <dt v-if="currentDecision.reason">原因</dt>
-              <dd v-if="currentDecision.reason">{{ currentDecision.reason }}</dd>
-            </template>
-          </dl>
-
-          <div v-if="task.status === 'ready'" class="license-decision">
-            <form v-if="correctionOpen" class="license-correction" @submit.prevent="saveCorrection">
-              <label for="license-correction-value">{{
-                recognizedValue ? '更正值' : '补录值'
-              }}</label>
-              <input
-                id="license-correction-value"
-                ref="correctionInput"
-                v-model.trim="correctionValue"
-                :disabled="busy"
-                maxlength="500"
-                aria-describedby="license-correction-help"
-              />
-              <p id="license-correction-help">
-                {{ selected === 'establishedOn' ? '日期格式为 YYYY-MM-DD。' : '' }}
-                值无法确认时可留空。
-                {{ task.requireRejectionReason ? '本任务要求说明原因。' : '填写值后须说明原因。' }}
-              </p>
-              <label for="license-correction-reason">
-                原因<span v-if="correctionReasonRequired">（必填）</span>
-              </label>
-              <textarea
-                id="license-correction-reason"
-                v-model.trim="correctionReason"
-                :required="correctionReasonRequired"
-                :disabled="busy"
-                rows="2"
-                maxlength="500"
-              />
-              <div class="license-actions">
-                <button
-                  type="submit"
-                  class="license-button license-button--accept"
-                  :disabled="busy"
-                >
-                  保存决定
-                </button>
-                <button
-                  type="button"
-                  class="license-button"
-                  :disabled="busy"
-                  @click="cancelCorrection"
-                >
-                  取消
-                </button>
+              <div class="license-point-heading">
+                <h3 ref="pointHeading" tabindex="-1">{{ selectedLabel }}</h3>
+                <div class="license-point-meta">
+                  <span
+                    class="license-point-status"
+                    role="img"
+                    :aria-label="decisionLabel(currentDecision)"
+                  >
+                    <ElIcon aria-hidden="true"><component :is="pointStatusIcon" /></ElIcon>
+                  </span>
+                  <p class="license-point-step"
+                    >第 {{ selectedIndex + 1 }} 项，共 {{ LICENSE_FIELDS.length }} 项</p
+                  >
+                </div>
               </div>
-            </form>
-            <div v-else class="license-actions">
-              <button
-                v-if="recognizedValue && (!currentDecision || currentDecision.action === 'accept')"
-                type="button"
-                class="license-button license-button--accept"
-                :class="{ 'is-selected': currentDecision?.action === 'accept' }"
-                :aria-pressed="currentDecision?.action === 'accept'"
-                :aria-label="currentDecision ? '已接受，再次点击撤销接受' : undefined"
-                :aria-disabled="busy"
-                @click="acceptOrUndo"
-              >
-                <ElIcon aria-hidden="true"><Check /></ElIcon>
-                <span class="license-choice-label">{{
-                  currentDecision ? '已接受' : '接受识别值'
-                }}</span>
-                <span v-if="currentDecision" class="license-undo-label" aria-hidden="true"
-                  >再次点击撤销</span
-                >
-              </button>
-              <button
-                v-if="!currentDecision || currentDecision.action === 'reject'"
-                type="button"
-                class="license-button license-button--reject"
-                :class="{ 'is-selected': currentDecision?.action === 'reject' }"
-                :aria-pressed="currentDecision?.action === 'reject'"
-                :aria-label="
-                  currentDecision ? decisionLabel(currentDecision) + '，再次点击撤销' : undefined
-                "
-                :aria-disabled="busy"
-                @click="rejectOrUndo"
-              >
-                <ElIcon aria-hidden="true"><Close /></ElIcon>
-                <span class="license-choice-label">{{
-                  currentDecision
-                    ? decisionLabel(currentDecision)
-                    : recognizedValue
-                      ? '拒绝识别值'
-                      : '补录或标记缺失'
-                }}</span>
-                <span v-if="currentDecision" class="license-undo-label" aria-hidden="true"
-                  >再次点击撤销</span
-                >
-              </button>
+              <dl class="license-values">
+                <dt>OCR 识别值</dt>
+                <dd :class="{ 'is-missing': !recognizedValue }">{{
+                  recognizedValue || '未提取到字段'
+                }}</dd>
+                <template v-if="currentDecision?.reason">
+                  <dt>原因</dt>
+                  <dd>{{ currentDecision.reason }}</dd>
+                </template>
+              </dl>
+
+              <div v-if="task.status === 'ready'" class="license-decision">
+                <Transition name="review-fade" mode="out-in" @after-enter="focusDecisionForm">
+                  <form
+                    v-if="correctionOpen"
+                    key="decision-form"
+                    class="license-correction"
+                    novalidate
+                    @submit.prevent="saveCorrection"
+                  >
+                    <template v-if="!reasonOnly">
+                      <label for="license-correction-value">{{
+                        recognizedValue ? '更正值' : '补录值'
+                      }}</label>
+                      <input
+                        id="license-correction-value"
+                        ref="correctionInput"
+                        v-model.trim="correctionValue"
+                        :disabled="busy"
+                        maxlength="500"
+                        required
+                        :aria-invalid="valueInvalid || undefined"
+                        aria-describedby="license-correction-help"
+                      />
+                      <p id="license-correction-help" :role="valueInvalid ? 'alert' : undefined">
+                        {{
+                          valueInvalid
+                            ? '请填写更正或补录的内容。'
+                            : selected === 'establishedOn'
+                              ? '日期格式为 YYYY-MM-DD。'
+                              : '请按原件填写。'
+                        }}
+                      </p>
+                    </template>
+                    <label for="license-correction-reason"
+                      >{{ reasonOnly ? '拒绝原因' : '原因' }}（必填）</label
+                    >
+                    <textarea
+                      id="license-correction-reason"
+                      ref="correctionReasonInput"
+                      v-model.trim="correctionReason"
+                      required
+                      :aria-invalid="reasonInvalid || undefined"
+                      :aria-describedby="
+                        reasonInvalid ? 'license-correction-reason-error' : undefined
+                      "
+                      :disabled="busy"
+                      rows="2"
+                      maxlength="500"
+                    />
+                    <p
+                      v-if="reasonInvalid"
+                      id="license-correction-reason-error"
+                      class="license-reason-error"
+                      role="alert"
+                      >请填写原因。</p
+                    >
+                    <div class="license-actions">
+                      <button
+                        type="submit"
+                        class="license-button license-button--accept"
+                        :disabled="busy"
+                      >
+                        保存决定
+                      </button>
+                      <button
+                        type="button"
+                        class="license-button"
+                        :disabled="busy"
+                        @click="cancelCorrection"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </form>
+                  <div
+                    v-else-if="currentDecision"
+                    key="decision-saved"
+                    class="license-saved-decision"
+                  >
+                    <button
+                      v-if="currentDecision.action === 'reject'"
+                      type="button"
+                      class="license-icon-action"
+                      :disabled="busy"
+                      :aria-label="recognizedValue ? '更正识别值' : '补录'"
+                      @click="openCorrection()"
+                    >
+                      <ElIcon aria-hidden="true"><EditPen /></ElIcon>
+                      <span class="license-action-tooltip" aria-hidden="true">{{
+                        recognizedValue ? '更正识别值' : '补录'
+                      }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="license-icon-action"
+                      :disabled="busy"
+                      :aria-label="'撤销' + decisionLabel(currentDecision)"
+                      @click="saveDecision({ action: 'undo' })"
+                    >
+                      <ElIcon aria-hidden="true"><RefreshLeft /></ElIcon>
+                      <span class="license-action-tooltip" aria-hidden="true">撤销</span>
+                    </button>
+                  </div>
+                  <div v-else key="decision-actions" class="license-decision-options">
+                    <div class="license-actions">
+                      <button
+                        v-if="recognizedValue"
+                        type="button"
+                        class="license-button license-button--accept"
+                        :aria-disabled="busy"
+                        @click="saveDecision({ action: 'accept' })"
+                      >
+                        <ElIcon aria-hidden="true"><Check /></ElIcon> 接受
+                      </button>
+                      <button
+                        type="button"
+                        class="license-button license-button--reject"
+                        :aria-disabled="busy"
+                        @click="rejectField"
+                      >
+                        <ElIcon aria-hidden="true"><Close /></ElIcon>
+                        拒绝
+                      </button>
+                    </div>
+                  </div>
+                </Transition>
+              </div>
             </div>
-          </div>
+          </Transition>
         </div>
 
-        <p v-if="actionError" class="license-action-error" role="alert">{{ actionError }}</p>
+        <Transition name="review-fade">
+          <p v-if="actionError" class="license-action-error" role="alert">{{ actionError }}</p>
+        </Transition>
         <footer class="license-finish">
           <div>
             <p v-if="task.status === 'ready'" id="license-finish-hint">
               {{ remaining ? '还差 ' + remaining + ' 项待核对' : '全部字段已核对，可确认完成' }}
             </p>
-            <p role="status">{{
-              task.status === 'completed' ? '核对已完成，结果已入库。' : feedback
-            }}</p>
+            <p role="status">
+              <Transition name="review-fade" mode="out-in">
+                <span :key="task.status === 'completed' ? 'completed' : feedback">
+                  {{ task.status === 'completed' ? '核对已完成，结果已入库。' : feedback }}
+                </span>
+              </Transition>
+            </p>
           </div>
           <button
             v-if="task.status === 'ready'"
@@ -272,10 +368,11 @@
         <h2 id="wait-title">{{ canRetry ? '需要重新识别' : LICENSE_STATUS_TEXT[task.status] }}</h2>
         <p>{{
           task.error ||
-          (canRetry
-            ? '识别任务等待较久，可以重新排队。'
-            : '可以先查看原图。识别完成后，这里会显示需要核对的字段。')
+          (task.status === 'queued'
+            ? '任务已入队。等待超过 5 分钟仍未开始时，可以重新识别。'
+            : '识别完成后，这里会显示需要核对的字段。')
         }}</p>
+        <p v-if="task.status === 'processing' && timingHint">{{ timingHint }}</p>
         <p v-if="loadError || actionError" class="license-action-error" role="alert">{{
           actionError || loadError
         }}</p>
@@ -334,10 +431,15 @@
     ArrowLeft,
     Check,
     CircleCheck,
+    CircleClose,
+    Clock,
     Close,
     Document,
+    EditPen,
     FullScreen,
+    List,
     Picture,
+    RefreshLeft,
     Warning,
     ZoomIn
   } from '@element-plus/icons-vue'
@@ -369,6 +471,24 @@
   const focusMode = ref(false)
   const actualSize = ref(false)
   const imagePane = ref<HTMLElement>()
+  const imageOverflows = ref(false)
+  const pageHeader = ref<HTMLElement>()
+  const appHeader = shallowRef<HTMLElement>()
+  const headerHeight = ref(0)
+  const appHeaderHeight = ref(0)
+  const reviewAvailable = computed(
+    () => task.value?.status === 'ready' || task.value?.status === 'completed'
+  )
+
+  function measureWorkspace() {
+    headerHeight.value = pageHeader.value?.offsetHeight ?? 0
+    appHeaderHeight.value = appHeader.value?.offsetHeight ?? 0
+  }
+
+  useResizeObserver([pageHeader, appHeader], measureWorkspace)
+  const compactReview = useMediaQuery('(max-height: 680px)')
+  const overviewOpen = ref(false)
+  const fieldOverview = ref<HTMLElement>()
   const imageError = ref('')
   const loadError = ref('')
   const actionError = ref('')
@@ -377,28 +497,62 @@
   const correctionOpen = ref(false)
   const correctionValue = ref('')
   const correctionReason = ref('')
-  const correctionReasonRequired = computed(() =>
-    Boolean(task.value?.requireRejectionReason || correctionValue.value)
-  )
+  const correctionReasonInput = ref<HTMLTextAreaElement>()
+  const reasonInvalid = ref(false)
+  const reasonOnly = ref(false)
+  const valueInvalid = ref(false)
   const correctionInput = ref<HTMLInputElement>()
   const remaining = computed(() => LICENSE_FIELDS.length - (task.value?.reviewedCount ?? 0))
   const selected = ref<LicenseField>(LICENSE_FIELDS[0].key)
   const pointHeading = ref<HTMLHeadingElement>()
+  let shouldFocusPoint = false
   const now = ref(Date.now())
   let pollTimer: number | undefined
   let loadingImage = false
 
   const currentDecision = computed(() => task.value?.decisions[selected.value])
+  const pointStatusIcon = computed(() => {
+    const status = summaryStatus(currentDecision.value)
+    return status === '待核对' ? Clock : status === '已拒绝' ? CircleClose : CircleCheck
+  })
   const recognizedValue = computed(() => task.value?.ocrValues[selected.value])
   const selectedIndex = computed(() =>
     LICENSE_FIELDS.findIndex((field) => field.key === selected.value)
   )
   const selectedLabel = computed(() => LICENSE_FIELDS[selectedIndex.value]?.label)
-  const canRetry = computed(
-    () =>
-      task.value?.status === 'failed' ||
-      Boolean(task.value?.retryAt && now.value >= Date.parse(task.value.retryAt))
-  )
+  const canRetry = computed(() => task.value?.status === 'failed')
+  const timingHint = computed(() => {
+    const startedAt = task.value?.ocrStartedAt
+    const timeout = task.value?.ocrTimeoutSeconds
+    if (!startedAt || !timeout) return ''
+    const elapsed = Math.max(0, Math.floor((now.value - Date.parse(startedAt)) / 1000))
+    const elapsedText =
+      elapsed < 60 ? `${elapsed} 秒` : `${Math.floor(elapsed / 60)} 分 ${elapsed % 60} 秒`
+    return `已用时 ${elapsedText}，本次 OCR 等待上限约 ${Math.ceil(timeout / 60)} 分钟。`
+  })
+
+  function measureImage() {
+    const pane = imagePane.value
+    imageOverflows.value = Boolean(
+      imageUrl.value &&
+        pane &&
+        (pane.scrollHeight > pane.clientHeight + 1 || pane.scrollWidth > pane.clientWidth + 1)
+    )
+  }
+
+  useResizeObserver(imagePane, measureImage)
+  watch(actualSize, measureImage, { flush: 'post' })
+  watch(correctionReason, (reason) => {
+    if (reason) reasonInvalid.value = false
+  })
+  watch(correctionValue, (value) => {
+    if (value) valueInvalid.value = false
+  })
+
+  function summaryStatus(decision?: FieldDecision) {
+    if (!decision) return '待核对'
+    return decision.action === 'reject' && !decision.value ? '已拒绝' : '已核对'
+  }
 
   function decisionLabel(decision?: FieldDecision) {
     if (!decision) return '待核对'
@@ -466,10 +620,36 @@
     actionError.value = ''
   }
 
-  async function navigateToField(key: LicenseField) {
-    selectField(key)
-    await nextTick()
+  function focusSelectedPoint() {
+    if (
+      !shouldFocusPoint ||
+      pointHeading.value?.closest('[data-review-field]')?.getAttribute('data-review-field') !==
+        selected.value
+    )
+      return
+    shouldFocusPoint = false
     pointHeading.value?.focus()
+  }
+
+  async function navigateToField(key: LicenseField) {
+    const changing = selected.value !== key
+    shouldFocusPoint = true
+    selectField(key)
+    overviewOpen.value = false
+    if (!changing) {
+      await nextTick()
+      focusSelectedPoint()
+    }
+  }
+
+  async function showOverview() {
+    if (compactReview.value && overviewOpen.value) {
+      overviewOpen.value = false
+      return
+    }
+    overviewOpen.value = true
+    await nextTick()
+    fieldOverview.value?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
   }
 
   function toggleImageSize() {
@@ -499,7 +679,7 @@
     } catch (error) {
       if (!controller.signal.aborted) {
         actionError.value = error instanceof Error ? error.message : '操作失败，请重试。'
-        if (error instanceof HttpError && error.code === 409) await refresh()
+        if (error instanceof HttpError && [409, 422].includes(error.code)) await refresh()
       }
       return false
     } finally {
@@ -527,23 +707,38 @@
     if (field) void navigateToField(field.key)
   }
 
-  function acceptOrUndo() {
-    if (!recognizedValue.value) return
-    void saveDecision({ action: currentDecision.value ? 'undo' : 'accept' })
+  async function rejectField() {
+    if (!task.value || busy.value) return
+    if (task.value.requireRejectionReason) {
+      openCorrection(true)
+    } else {
+      const field = selected.value
+      await saveDecision({ action: 'reject' })
+      if (
+        selected.value === field &&
+        !currentDecision.value &&
+        task.value?.status === 'ready' &&
+        task.value.requireRejectionReason
+      )
+        openCorrection(true)
+    }
   }
 
-  async function rejectOrUndo() {
+  function openCorrection(onlyReason = false) {
     if (busy.value) return
-    if (currentDecision.value) {
-      void saveDecision({ action: 'undo' })
-      return
-    }
-    correctionValue.value = ''
-    correctionReason.value = ''
+    reasonOnly.value = onlyReason
+    reasonInvalid.value = false
+    valueInvalid.value = false
+    correctionValue.value = onlyReason ? '' : (currentDecision.value?.value ?? '')
+    correctionReason.value = onlyReason ? '' : (currentDecision.value?.reason ?? '')
     actionError.value = ''
     correctionOpen.value = true
-    await nextTick()
-    correctionInput.value?.focus()
+  }
+
+  function focusDecisionForm() {
+    if (!correctionOpen.value) return
+    if (reasonOnly.value) correctionReasonInput.value?.focus()
+    else correctionInput.value?.focus()
   }
 
   async function cancelCorrection() {
@@ -551,9 +746,17 @@
     await navigateToField(selected.value)
   }
 
-  function saveCorrection() {
-    if (correctionReasonRequired.value && !correctionReason.value.trim()) {
-      actionError.value = '请填写原因。'
+  async function saveCorrection() {
+    if (!reasonOnly.value && !correctionValue.value.trim()) {
+      valueInvalid.value = true
+      await nextTick()
+      correctionInput.value?.focus()
+      return
+    }
+    if (!correctionReason.value.trim()) {
+      reasonInvalid.value = true
+      await nextTick()
+      correctionReasonInput.value?.focus()
       return
     }
     void saveDecision({
@@ -564,12 +767,14 @@
   }
 
   async function saveDecision(decision: Parameters<typeof saveLicenseField>[3]) {
-    if (task.value?.status !== 'ready') return
+    if (task.value?.status !== 'ready' || busy.value) return
     const field = selected.value
     const { revision } = task.value
     const label = selectedLabel.value
+    const updatingRejected =
+      currentDecision.value?.action === 'reject' && decision.action === 'reject'
     if (!(await execute(() => saveLicenseField(id, field, revision, decision)))) {
-      if (currentDecision.value || task.value?.status !== 'ready') correctionOpen.value = false
+      if (task.value?.status !== 'ready') correctionOpen.value = false
       return
     }
 
@@ -581,6 +786,10 @@
     }
 
     feedback.value = `${label}：${decisionLabel(task.value.decisions[field])}，已保存。`
+    if (updatingRejected) {
+      await navigateToField(field)
+      return
+    }
     const following = LICENSE_FIELDS.slice(selectedIndex.value + 1)
     const preceding = LICENSE_FIELDS.slice(0, selectedIndex.value)
     const next = [...following, ...preceding].find(({ key }) => !task.value?.decisions[key])
@@ -599,6 +808,8 @@
   }
 
   onMounted(() => {
+    appHeader.value = document.getElementById('app-header') ?? undefined
+    measureWorkspace()
     window.addEventListener('keydown', handleEscape)
     void refresh()
   })
@@ -615,11 +826,22 @@
     --reject-ink: #993d2b;
     --reject-line: #e5b9ac;
     --reject-bg: #fff2ed;
-    --license-panel-top: 112px;
-    --license-panel-height: max(350px, calc(100dvh - 240px));
+    --license-columns: minmax(0, 0.84fr) minmax(440px, 1.16fr);
+    --license-gap: 12px;
+    --license-top: 12px;
+    --license-bottom: 12px;
+    --license-panel-top: calc(var(--license-app-header-height) + var(--license-gap));
+    --license-panel-height: max(
+      350px,
+      calc(
+        100dvh - var(--license-app-header-height) - var(--license-header-height) - var(
+            --license-top
+          ) - var(--license-gap) - var(--license-bottom)
+      )
+    );
 
     max-width: 1600px;
-    padding: 15px 0 32px;
+    padding: var(--license-top) 0 var(--license-bottom);
     margin: auto;
     color: var(--review-ink);
   }
@@ -630,7 +852,6 @@
     --reject-bg: #3e2929;
   }
 
-  .license-header,
   .license-card-heading,
   .license-point-heading,
   .license-finish {
@@ -641,50 +862,91 @@
   }
 
   .license-header {
-    margin: 0 0 15px;
-    transition: padding var(--review-mode-duration) var(--review-mode-easing);
+    display: grid;
+    grid-template-columns: var(--license-columns);
+    gap: var(--license-gap);
+    align-items: start;
+    margin-bottom: var(--license-gap);
 
     h1 {
-      margin: 7px 0 2px;
+      margin: 7px 0 0;
       font-size: clamp(23px, 3vw, 31px);
       font-weight: 700;
       overflow-wrap: anywhere;
     }
-
-    p {
-      margin: 0;
-      font-size: 13px;
-      color: var(--review-muted);
-    }
   }
 
+  .license-context {
+    min-width: 0;
+  }
+
+  .license-context-line,
   .license-header-controls,
-  .license-source-tools {
+  .license-source-tools,
+  .license-summary-top,
+  .license-summary-progress,
+  .license-summary-tools {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
   }
 
-  .license-header-controls {
-    justify-content: flex-end;
+  .license-context-meta {
+    min-width: 0;
+    margin: 0;
+    font-size: 12px;
+    color: var(--review-muted);
+    overflow-wrap: anywhere;
   }
 
-  .license-focus-toggle {
-    color: var(--review-accent);
+  .license-review-summary {
+    display: grid;
+    gap: 7px;
+    padding: 10px 14px;
+
+    h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+  }
+
+  .license-summary-top {
+    justify-content: space-between;
+  }
+
+  .license-summary-tools {
+    p {
+      flex: 1;
+      min-width: 0;
+      margin: 0;
+      font-size: 12px;
+      color: var(--review-muted);
+    }
+
+    .license-icon-action {
+      width: 27px;
+      height: 27px;
+      font-size: 16px;
+    }
+
+    .license-action-tooltip {
+      inset-inline: auto 0;
+      top: calc(100% + 4px);
+      bottom: auto;
+    }
   }
 
   .license-review--focus .license-header {
     position: sticky;
     top: 0;
     z-index: 2;
-    padding: 10px 0;
     background: var(--review-canvas);
   }
 
   .license-review--focus {
-    --license-panel-top: 100px;
-    --license-panel-height: max(350px, calc(100dvh - 165px));
+    --license-panel-top: calc(var(--license-header-height) + var(--license-gap));
   }
 
   .license-back {
@@ -693,7 +955,7 @@
     align-items: center;
     font-size: 13px;
     font-weight: 600;
-    color: var(--review-accent);
+    color: var(--el-color-primary);
   }
 
   .license-state {
@@ -718,8 +980,8 @@
 
   .license-grid {
     display: grid;
-    grid-template-columns: minmax(0, 0.84fr) minmax(440px, 1.16fr);
-    gap: 14px;
+    grid-template-columns: var(--license-columns);
+    gap: var(--license-gap);
     align-items: start;
   }
 
@@ -751,18 +1013,13 @@
   }
 
   .license-checks {
+    display: flex;
+    flex-direction: column;
+    padding-top: 12px;
     overflow-y: auto;
     overscroll-behavior-y: contain;
-    scroll-padding-top: 95px;
+    scroll-padding-top: 12px;
     scrollbar-gutter: stable;
-  }
-
-  .license-review-sticky {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    padding-bottom: 10px;
-    background: var(--review-surface);
   }
 
   .license-card-heading {
@@ -785,6 +1042,7 @@
   .license-image-area {
     display: grid;
     flex: 1;
+    grid-template-rows: minmax(0, 1fr);
     place-items: start center;
     min-height: 0;
     padding: 12px;
@@ -795,8 +1053,9 @@
 
     img {
       display: block;
-      max-width: 100%;
-      max-height: clamp(280px, calc(100dvh - 245px), 880px);
+      width: 100%;
+      height: 100%;
+      min-height: 0;
       object-fit: contain;
     }
   }
@@ -806,7 +1065,9 @@
     max-height: min(68dvh, 880px);
 
     img {
+      width: auto;
       max-width: none;
+      height: auto;
       max-height: none;
       margin-inline: auto;
     }
@@ -949,9 +1210,10 @@
 
   .license-progress-bar {
     display: block;
-    width: calc(100% - 32px);
+    flex: 1;
+    min-width: 80px;
     height: 5px;
-    margin: 0 16px;
+    margin: 0;
     overflow: hidden;
     appearance: none;
     accent-color: var(--review-accent);
@@ -981,15 +1243,31 @@
     }
   }
 
+  [data-field-status='待核对'] {
+    --field-bg: color-mix(in srgb, var(--review-active-bg) 40%, var(--review-surface));
+    --field-accent: var(--review-active-ink);
+  }
+
+  [data-field-status='已核对'] {
+    --field-bg: color-mix(in srgb, var(--review-soft) 40%, var(--review-surface));
+    --field-accent: var(--review-accent);
+  }
+
+  [data-field-status='已拒绝'] {
+    --field-bg: color-mix(in srgb, var(--reject-bg) 42%, var(--review-surface));
+    --field-accent: var(--reject-ink);
+  }
+
   .license-fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
 
     button {
+      position: relative;
       display: grid;
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      gap: 6px;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 8px;
       align-items: center;
       min-height: 42px;
       padding: 7px 9px;
@@ -997,42 +1275,70 @@
       color: var(--review-ink);
       text-align: left;
       cursor: pointer;
-      background: var(--review-surface);
+      background: var(--field-bg);
       border: 1px solid var(--review-line);
       border-radius: 7px;
       transition:
         background-color 150ms ease,
-        border-color 150ms ease;
+        border-color 150ms ease,
+        transform 150ms ease;
 
-      --field-highlight-bg: var(--review-active-bg);
-      --field-highlight-line: var(--review-active-ink);
-
-      &[data-decision='accept'] {
-        --field-highlight-bg: var(--review-soft);
-        --field-highlight-line: var(--review-accent);
+      &.is-selected {
+        border-color: var(--field-accent);
       }
 
-      &[data-decision='reject'] {
-        --field-highlight-bg: var(--reject-bg);
-        --field-highlight-line: var(--reject-ink);
-      }
-
-      &.is-selected,
       &:hover:enabled {
-        background: var(--field-highlight-bg);
-        border-color: var(--field-highlight-line);
+        background: color-mix(in srgb, var(--field-bg), black 2%);
+        border-color: var(--field-accent);
+      }
+
+      &:enabled:active {
+        transform: scale(0.985);
+      }
+
+      &:is(:hover, :focus-visible) {
+        z-index: 1;
+
+        .license-field-tooltip {
+          opacity: 1;
+          transition-delay: 500ms;
+        }
       }
     }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .license-fields button:hover:enabled:not(:active) {
+      transform: scale(1.015);
+    }
+  }
+
+  .license-field-tooltip,
+  .license-action-tooltip {
+    position: absolute;
+    inset-inline-end: 8px;
+    bottom: calc(100% + 4px);
+    padding: 3px 7px;
+    font-size: 12px;
+    color: var(--review-surface);
+    white-space: nowrap;
+    pointer-events: none;
+    background: var(--review-ink);
+    border-radius: 5px;
+    opacity: 0;
+    transition: opacity 150ms ease;
   }
 
   .license-field-index {
     display: grid;
     place-items: center;
-    width: 19px;
-    height: 19px;
+    width: 20px;
+    height: 20px;
+    font-weight: 650;
     font-variant-numeric: tabular-nums;
-    color: var(--review-muted);
-    background: var(--review-canvas);
+    color: #33475d;
+    background: #fff;
+    border: 1px solid #e3eaf2;
     border-radius: 5px;
   }
 
@@ -1040,44 +1346,47 @@
     font-weight: 600;
   }
 
-  .license-field-status {
-    font-size: 11px;
-    color: var(--review-muted);
-    white-space: nowrap;
-
-    &[data-decision='accept'] {
-      font-weight: 700;
-      color: var(--review-accent);
-    }
-
-    &[data-decision='reject'] {
-      font-weight: 700;
-      color: var(--reject-ink);
-    }
-  }
-
   .license-point {
     padding: 14px;
     margin: 0 16px;
-    background: var(--review-canvas);
-    border: 1px solid var(--review-line);
+    background: var(--field-bg);
+    border: 1px solid color-mix(in srgb, var(--field-accent), var(--field-bg) 75%);
     border-radius: 9px;
+    transition: background-color 150ms ease;
   }
 
   .license-point-heading {
-    margin-bottom: 14px;
+    gap: 12px;
+    align-items: flex-start;
+    margin-bottom: 12px;
 
     h3 {
+      min-width: 0;
       margin: 0;
       font-size: 15px;
       font-weight: 700;
+      overflow-wrap: anywhere;
     }
   }
 
+  .license-point-meta {
+    display: grid;
+    flex-shrink: 0;
+    gap: 3px;
+    justify-items: end;
+  }
+
+  .license-point-status {
+    font-size: 19px;
+    line-height: 1;
+    color: var(--field-accent);
+  }
+
   .license-point-step {
-    margin: 0 0 3px;
+    margin: 0;
     font-size: 12px;
     color: var(--review-muted);
+    white-space: nowrap;
   }
 
   .license-values {
@@ -1112,22 +1421,30 @@
     color: var(--review-muted);
   }
 
+  .review-fade-enter-active,
+  .review-fade-leave-active {
+    transition: opacity 160ms ease;
+  }
+
+  .review-fade-leave-active {
+    pointer-events: none;
+  }
+
+  .review-fade-enter-from,
+  .review-fade-leave-to {
+    opacity: 0;
+  }
+
+  .license-saved-decision {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+  }
+
   .license-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
-    max-width: 320px;
-
-    .is-selected:hover .license-choice-label,
-    .is-selected:focus-visible .license-choice-label,
-    .license-undo-label {
-      display: none;
-    }
-
-    .is-selected:hover .license-undo-label,
-    .is-selected:focus-visible .license-undo-label {
-      display: inline;
-    }
   }
 
   .license-values dd + dt {
@@ -1172,7 +1489,7 @@
     padding: 6px 12px;
     font-size: 13px;
     font-weight: 650;
-    color: var(--review-ink);
+    color: var(--el-color-primary);
     white-space: nowrap;
     cursor: pointer;
     background: var(--review-surface);
@@ -1180,7 +1497,8 @@
     border-radius: 8px;
 
     &:hover:enabled {
-      border-color: var(--review-accent);
+      background: var(--el-color-primary-light-9);
+      border-color: var(--el-color-primary);
     }
 
     &:disabled {
@@ -1190,7 +1508,7 @@
   }
 
   .license-review button:focus-visible {
-    outline: 2px solid var(--review-accent);
+    outline: 2px solid var(--el-color-primary);
     outline-offset: 2px;
   }
 
@@ -1214,8 +1532,45 @@
     border-color: var(--reject-ink);
   }
 
-  .license-button--reject.is-selected {
+  .license-decision-options .license-button {
+    gap: 8px;
+    font-weight: 650;
+    border-radius: 12px;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      box-shadow 150ms ease,
+      transform 150ms ease;
+
+    &:hover:enabled {
+      transform: translateY(-1px);
+    }
+
+    &:active:enabled {
+      transform: translateY(0) scale(0.97);
+    }
+  }
+
+  .license-decision-options .license-button--accept {
+    color: var(--review-accent);
+    background: var(--review-soft);
+    border-color: var(--review-line);
+
+    &:hover:enabled {
+      background: var(--review-soft);
+      border-color: var(--el-color-primary);
+      box-shadow: 0 3px 9px rgb(13 107 96 / 14%);
+    }
+  }
+
+  .license-decision-options .license-button--reject {
     background: var(--reject-bg);
+    border-color: var(--review-line);
+
+    &:hover:enabled {
+      border-color: var(--reject-ink);
+      box-shadow: 0 3px 9px rgb(153 61 43 / 12%);
+    }
   }
 
   .license-button--compact {
@@ -1228,7 +1583,74 @@
   }
 
   .license-finish {
-    padding: 13px 16px;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    flex-shrink: 0;
+    padding: 9px 16px;
+    margin-top: auto;
+    background: var(--review-surface);
+    border-top: 1px solid var(--review-line);
+  }
+
+  .license-icon-action {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    font-size: 18px;
+    color: var(--el-color-primary);
+    cursor: pointer;
+    background: var(--review-surface);
+    border: 1px solid var(--review-line);
+    border-radius: 8px;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      transform 150ms ease;
+
+    &:enabled:is(:hover, :focus-visible) {
+      z-index: 1;
+      background: var(--el-color-primary-light-9);
+      border-color: var(--el-color-primary-light-7);
+
+      .license-action-tooltip {
+        opacity: 1;
+        transition-delay: 500ms;
+      }
+    }
+
+    &:hover:enabled {
+      transform: scale(1.06);
+    }
+
+    &:active:enabled {
+      transform: scale(0.96);
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.55;
+    }
+  }
+
+  .license-action-tooltip {
+    inset-inline: 0 auto;
+  }
+
+  .license-image-hint {
+    flex-shrink: 0;
+    padding: 5px 12px;
+    margin: 0;
+    font-size: 12px;
+    color: var(--review-muted);
+    border-top: 1px solid var(--review-line);
+  }
+
+  .license-correction .license-reason-error {
+    color: var(--reject-ink);
   }
 
   .license-action-error {
@@ -1274,8 +1696,8 @@
   }
 
   .license-actions > .license-button {
-    min-height: 44px;
-    padding-inline: 16px;
+    min-height: 40px;
+    padding-inline: 13px;
     font-size: 14px;
   }
 
@@ -1283,14 +1705,31 @@
     .license-header,
     .license-source,
     .license-checks,
-    .license-fields button {
+    .license-point,
+    .license-icon-action,
+    .license-fields button,
+    .license-decision-options .license-button,
+    .review-fade-enter-active,
+    .review-fade-leave-active {
       transition: none;
+    }
+
+    .license-fields button:hover:enabled:not(:active),
+    .license-fields button:enabled:active,
+    .license-icon-action:enabled:is(:hover, :active),
+    .license-decision-options .license-button:enabled:is(:hover, :active) {
+      transform: none;
+    }
+
+    .license-field-tooltip,
+    .license-action-tooltip {
+      transition-duration: 0s;
     }
   }
 
   @media (width <= 1080px) {
-    .license-grid {
-      grid-template-columns: minmax(0, 0.88fr) minmax(370px, 1.12fr);
+    .license-review {
+      --license-columns: minmax(0, 0.88fr) minmax(370px, 1.12fr);
     }
 
     .license-fields button {
@@ -1299,27 +1738,38 @@
       padding-block: 3px;
       line-height: 1.35;
     }
+  }
 
-    .license-fields .license-field-status {
-      grid-column: 2;
+  @media (height <= 680px) and (width > 800px) {
+    .license-review {
+      --license-top: 6px;
+      --license-bottom: 8px;
+    }
+
+    .license-card-heading {
+      padding-block: 8px;
+    }
+
+    .license-point {
+      padding-block: 7px;
+    }
+
+    .license-finish {
+      padding-block: 5px;
+    }
+
+    .license-finish p[role='status']:empty {
+      display: none;
     }
   }
 
   @media (width <= 800px) {
-    .license-grid {
-      grid-template-columns: minmax(0, 1fr);
+    .license-review {
+      --license-columns: minmax(0, 1fr);
     }
 
     .license-checks {
       grid-row: 1;
-    }
-
-    .license-review-sticky {
-      position: static;
-    }
-
-    .license-header {
-      flex-wrap: wrap;
     }
 
     .license-point {
@@ -1334,6 +1784,7 @@
     }
 
     .license-image-area:not(.license-image-area--actual) img {
+      height: auto;
       max-height: 300px;
     }
 

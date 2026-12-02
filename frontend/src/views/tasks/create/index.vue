@@ -1,14 +1,6 @@
 <template>
   <div class="task-create-page">
-    <RouterLink class="task-create-back" :to="{ name: 'TaskList' }">
-      <ElIcon aria-hidden="true"><ArrowLeft /></ElIcon>
-      返回我的任务
-    </RouterLink>
-
-    <header class="task-create-heading">
-      <h1>新建任务</h1>
-      <p>选择材料主体和业务类型，再上传一张营业执照。</p>
-    </header>
+    <ReviewPageHeader title="新建任务" icon="ri:file-add-line" />
 
     <div v-if="optionsError" class="task-create-error" role="alert">
       {{ optionsError }}
@@ -33,32 +25,13 @@
           <h2 id="task-details-title">任务信息</h2>
         </div>
         <div class="task-create-fields">
-          <ElFormItem label="材料主体" prop="subject">
-            <ElSelect
-              v-model="form.subject"
-              placeholder="请选择材料主体"
-              aria-describedby="task-subject-help"
-              :disabled="submitting"
-              @change="resetRequest"
-            >
-              <ElOption
-                v-for="option in options.subjects"
-                :key="option"
-                :label="option"
-                :value="option"
-              />
-            </ElSelect>
-            <p id="task-subject-help" class="task-field-help"
-              >营业执照所属企业在本次业务中的角色。</p
-            >
-          </ElFormItem>
           <ElFormItem label="业务类型" prop="business">
             <ElSelect
               v-model="form.business"
               placeholder="请选择业务类型"
               aria-describedby="task-business-help"
-              :disabled="submitting"
-              @change="resetRequest"
+              :disabled="submitting || !options.businesses.length"
+              @change="changeBusiness"
             >
               <ElOption
                 v-for="option in options.businesses"
@@ -71,7 +44,27 @@
               >按本次授信业务确定的类型和档位选择。</p
             >
           </ElFormItem>
+          <ElFormItem label="材料主体" prop="subject">
+            <ElSelect
+              v-model="form.subject"
+              placeholder="请选择材料主体"
+              aria-describedby="task-subject-help"
+              :disabled="submitting || !form.business"
+              @change="resetRequest"
+            >
+              <ElOption
+                v-for="option in subjectOptions"
+                :key="option"
+                :label="option"
+                :value="option"
+              />
+            </ElSelect>
+            <p id="task-subject-help" class="task-field-help">从当前业务配置的材料主体中选择。</p>
+          </ElFormItem>
         </div>
+        <p v-if="!options.businesses.length" class="task-field-help" role="status">
+          暂无可创建的营业执照任务，请联系管理员检查清单。
+        </p>
       </section>
 
       <section class="task-create-card" aria-labelledby="task-files-title">
@@ -145,14 +138,8 @@
 </template>
 
 <script setup lang="ts">
-  import {
-    ArrowLeft,
-    ArrowRight,
-    Document,
-    Files,
-    Tickets,
-    UploadFilled
-  } from '@element-plus/icons-vue'
+  import ReviewPageHeader from '@/components/business/review-page-header/index.vue'
+  import { ArrowRight, Document, Files, Tickets, UploadFilled } from '@element-plus/icons-vue'
   import type { FormInstance, FormRules } from 'element-plus'
   import {
     createLicense,
@@ -180,7 +167,8 @@
   const dragging = ref(false)
   const submitting = ref(false)
   const submitError = ref('')
-  const detailsSelected = computed(() => Boolean(form.subject && form.business))
+  const subjectOptions = computed(() => options.value?.subjectsByBusiness[form.business] ?? [])
+  const detailsSelected = computed(() => subjectOptions.value.includes(form.subject))
   const canChooseFile = computed(
     () =>
       Boolean(options.value) && !optionsLoading.value && detailsSelected.value && !submitting.value
@@ -194,8 +182,8 @@
     try {
       const current = await getLicenseCreationOptions(optionsController.signal)
       options.value = current
-      if (form.subject && !current.subjects.includes(form.subject)) form.subject = ''
       if (form.business && !current.businesses.includes(form.business)) form.business = ''
+      if (form.subject && !subjectOptions.value.includes(form.subject)) form.subject = ''
       if (!form.subject || !form.business) requestId = undefined
       const file = files.value[0]?.file
       if (file && file.size > current.maxUploadMb * 1024 * 1024) {
@@ -214,6 +202,14 @@
 
   onMounted(loadOptions)
   onUnmounted(() => optionsController.abort())
+
+  function changeBusiness() {
+    if (!subjectOptions.value.includes(form.subject)) {
+      form.subject = ''
+      formRef.value?.clearValidate('subject')
+    }
+    resetRequest()
+  }
 
   function resetRequest() {
     requestId = undefined
@@ -289,35 +285,9 @@
   .task-create-page {
     width: 100%;
     max-width: 980px;
-    padding: 16px 0 32px;
+    padding: 18px 0 32px;
     margin: 0 auto;
     color: var(--review-ink);
-  }
-
-  .task-create-back {
-    display: inline-flex;
-    gap: 6px;
-    align-items: center;
-    padding-block: 5px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--review-accent);
-  }
-
-  .task-create-heading {
-    margin: 12px 0 20px;
-
-    h1 {
-      margin: 0;
-      font-size: clamp(25px, 3vw, 32px);
-      font-weight: 700;
-    }
-
-    p {
-      margin: 6px 0 0;
-      font-size: 14px;
-      color: var(--review-muted);
-    }
   }
 
   .task-create-form {

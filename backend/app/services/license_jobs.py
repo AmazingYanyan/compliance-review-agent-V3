@@ -40,7 +40,11 @@ async def run_license_job(task_id: str, attempt: int) -> None:
         async with AsyncSessionLocal.begin() as session:
             await session.execute(
                 update(LicenseTask)
-                .where(LicenseTask.id == identity, LicenseTask.attempt == attempt)
+                .where(
+                    LicenseTask.id == identity,
+                    LicenseTask.attempt == attempt,
+                    LicenseTask.status == "processing",
+                )
                 .values(**values)
             )
 

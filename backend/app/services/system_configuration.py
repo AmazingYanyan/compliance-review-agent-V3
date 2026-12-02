@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import Field, StrictBool, StrictInt, StringConstraints, TypeAdapter, ValidationError
 from sqlalchemy import select
@@ -12,15 +12,13 @@ from app.core.config import settings
 from app.core.responses import AppError
 from app.db.models import SystemConfiguration
 
-SettingValue = bool | int | list[str]
+from app.services.review_checklist import (
+    CHECKLIST_ADAPTER, MAX_NODES, MAX_SIBLINGS, Checklist, checklist_from, default_checklist,
+)
+
+SettingValue = bool | int | dict[str, Any]
 MAX_UPLOAD_MB = 10
 MIB = 1024 * 1024
-MAX_OPTIONS = 30
-
-
-def options_adapter(length: int) -> TypeAdapter:
-    label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=length)]
-    return TypeAdapter(Annotated[list[label], Field(min_length=1, max_length=MAX_OPTIONS)])
 
 
 @dataclass(frozen=True)
@@ -39,10 +37,12 @@ class Setting:
         try:
             value = self.adapter.validate_python(value, strict=True)
         except ValidationError as exc:
+            if self.kind == "checklist":
+                error = exc.errors(include_input=False)[0]
+                path = ".".join(str(part) for part in error["loc"])
+                raise AppError(422, f"检查清单格式有误：{path or '业务类型'}，{error['msg']}。") from exc
             raise AppError(422, f"「{self.label}」的值不符合要求。") from exc
-        if isinstance(value, list) and len({item.casefold() for item in value}) != len(value):
-            raise AppError(422, f"「{self.label}」中有重复选项。")
-        return value
+        return value.model_dump() if isinstance(value, Checklist) else value
 
 
 @dataclass(frozen=True)
@@ -58,14 +58,10 @@ REGISTRATION = Setting(
     "registrationEnabled", "开放自助注册", "关闭后，现有账号仍可登录。",
     "toggle", lambda: settings.registration_enabled, TypeAdapter(StrictBool),
 )
-SUBJECTS = Setting(
-    "subjects", "材料主体", "按列表顺序显示在新建任务的下拉框中。",
-    "options", lambda: ["借款人", "担保人", "质押人"], options_adapter(20), 1, 20,
-)
-BUSINESSES = Setting(
-    "businesses", "业务类型", "修改或移除选项后，历史任务仍保留创建时的名称。",
-    "options", lambda: ["一般授信-简单", "一般授信-复杂", "一般授信-完整"],
-    options_adapter(30), 1, 30,
+REVIEW_CHECKLIST = Setting(
+    "reviewChecklist", "检查清单",
+    "按业务类型、材料主体、材料类型维护检查项。新建营业执照任务只显示配置了「营业执照」的组合。",
+    "checklist", default_checklist, CHECKLIST_ADAPTER,
 )
 UPLOAD_LIMIT = Setting(
     "maxUploadMb", "PNG 上传上限", "适用于新上传的单页营业执照。",
@@ -82,22 +78,24 @@ OCR_ORIENTATION = Setting(
     "toggle", lambda: True, TypeAdapter(StrictBool),
 )
 REJECTION_REASON = Setting(
-    "requireRejectionReason", "拒绝识别值时填写原因", "规则随新建任务保存。提交更正值时始终需要原因。",
+    "requireRejectionReason", "拒绝识别值时填写原因", "保存后适用于所有尚待核对的检查项。提交更正值时始终需要原因。",
     "toggle", lambda: False, TypeAdapter(StrictBool),
 )
 
 SECTIONS = (
     Section("accounts", "账号与访问", "管理新账号的注册入口。", "ri:shield-user-line", (REGISTRATION,)),
-    Section("tasks", "任务与材料", "管理新建任务可选项和文件大小。", "ri:folder-settings-line",
-            (SUBJECTS, BUSINESSES, UPLOAD_LIMIT)),
+    Section("tasks", "检查清单", "维护各业务和材料的检查项。", "ri:folder-settings-line", (REVIEW_CHECKLIST,)),
+    Section("upload", "上传限制", "设置营业执照的上传大小上限。", "ri:upload-cloud-line", (UPLOAD_LIMIT,)),
     Section("ocr", "OCR 识别", "调整营业执照的识别参数。", "ri:scan-2-line",
             (OCR_TIMEOUT, OCR_ORIENTATION)),
-    Section("review", "人工核对", "设置新任务的字段核对要求。", "ri:task-line", (REJECTION_REASON,)),
+    Section("review", "人工核对", "设置待核对检查项的拒绝规则。", "ri:task-line", (REJECTION_REASON,)),
 )
 FIELDS = {field.key: field for section in SECTIONS for field in section.fields}
 
 
 def value_for(overrides: dict, field: Setting) -> SettingValue:
+    if field is REVIEW_CHECKLIST:
+        return checklist_from(overrides)
     if field.key in overrides:
         return overrides[field.key]
     return field.default()
@@ -129,10 +127,13 @@ def describe_configuration(record: SystemConfiguration) -> dict:
                         "kind": field.kind,
                         "value": value_for(record.overrides, field),
                         "defaultValue": field.default(),
-                        "overridden": field.key in record.overrides,
+                        "overridden": field.key in record.overrides or (
+                            field is REVIEW_CHECKLIST and bool({"subjects", "businesses"} & record.overrides.keys())
+                        ),
                         "minimum": field.minimum,
                         "maximum": field.maximum,
-                        "maxOptions": MAX_OPTIONS if field.kind == "options" else None,
+                        "maxSiblings": MAX_SIBLINGS if field is REVIEW_CHECKLIST else None,
+                        "maxNodes": MAX_NODES if field is REVIEW_CHECKLIST else None,
                         "unit": field.unit,
                     }
                     for field in section.fields

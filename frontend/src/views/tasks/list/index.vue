@@ -1,15 +1,13 @@
 <!-- 我的任务列表 -->
 <template>
   <div class="task-list-page">
-    <header class="task-list-heading">
-      <div>
-        <h1>我的任务</h1>
-        <p>查找审查任务、查看进度，或准备新的审查材料。</p>
-      </div>
-      <ElButton type="primary" :icon="Plus" class="task-list-create" @click="goCreateTask">
-        新建任务
-      </ElButton>
-    </header>
+    <ReviewPageHeader title="我的任务" icon="ri:file-list-3-line" class="task-list-banner">
+      <template #actions>
+        <ElButton type="primary" :icon="Plus" class="task-list-create" @click="goCreateTask">
+          新建任务
+        </ElButton>
+      </template>
+    </ReviewPageHeader>
 
     <div class="task-list-filter" aria-label="任务筛选">
       <TaskSearch v-model="searchForm" @search="handleSearch" @reset="handleReset" />
@@ -52,7 +50,7 @@
               >
                 {{ row.companyName }}
               </RouterLink>
-              <span class="task-company__id">营业执照 · {{ row.id }}</span>
+              <span class="task-company__material">营业执照</span>
               <div class="task-company__status">
                 <span class="review-status" :data-status="row.status">{{ row.statusLabel }}</span>
               </div>
@@ -91,6 +89,7 @@
 </template>
 
 <script setup lang="ts">
+  import ReviewPageHeader from '@/components/business/review-page-header/index.vue'
   import { ArrowRight, OfficeBuilding, Plus } from '@element-plus/icons-vue'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import { useUserStore } from '@/store/modules/user'
@@ -215,7 +214,7 @@
     gap: 18px;
     align-content: start;
     max-width: 1360px;
-    padding: 14px 0 24px;
+    padding: 18px 0 24px;
     margin-inline: auto;
     color: var(--review-ink);
   }
@@ -226,33 +225,20 @@
     background: var(--review-canvas);
   }
 
-  .task-list-heading {
-    display: flex;
-    gap: 16px;
-    align-items: center;
-    justify-content: space-between;
-
-    h1 {
-      font-size: clamp(23px, 3vw, 31px);
-      font-weight: 700;
-      line-height: 1.25;
-    }
-
-    p {
-      margin-top: 7px;
-      font-size: 13px;
-      line-height: 1.65;
-      color: var(--review-muted);
-    }
+  .task-list-banner {
+    margin-bottom: 0;
   }
 
   .task-list-create {
-    --el-button-bg-color: #0c6b60;
-    --el-button-border-color: #0c6b60;
-    --el-button-hover-bg-color: #115b54;
-    --el-button-hover-border-color: #115b54;
-    --el-button-active-bg-color: #09453f;
-    --el-button-active-border-color: #09453f;
+    --el-button-text-color: #174653;
+    --el-button-bg-color: #e5f5f1;
+    --el-button-border-color: #e5f5f1;
+    --el-button-hover-text-color: #10283e;
+    --el-button-hover-bg-color: #f4fffc;
+    --el-button-hover-border-color: #f4fffc;
+    --el-button-active-text-color: #10283e;
+    --el-button-active-bg-color: #cfeae3;
+    --el-button-active-border-color: #cfeae3;
 
     min-height: 38px;
     font-weight: 600;
@@ -352,7 +338,7 @@
     }
   }
 
-  .task-company__id {
+  .task-company__material {
     font-size: 12px;
     color: var(--review-muted);
   }
@@ -383,12 +369,6 @@
   @media (width <= 640px) {
     .task-list-page {
       gap: 13px;
-      padding-top: 6px;
-    }
-
-    .task-list-heading {
-      gap: 8px;
-      align-items: flex-start;
     }
 
     .task-list-create {

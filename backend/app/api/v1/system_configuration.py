@@ -12,7 +12,7 @@ from app.core.responses import AppError, success
 from app.db.models import User
 from app.db.session import get_db
 from app.services.system_configuration import (
-    FIELDS, SettingValue, describe_configuration, load_configuration,
+    FIELDS, REVIEW_CHECKLIST, SettingValue, describe_configuration, load_configuration,
 )
 
 router = APIRouter(prefix="/system-configuration", tags=["系统配置"])
@@ -57,6 +57,9 @@ async def update_configuration(
         raise AppError(409, "配置已被更新，请重新加载后再保存。")
 
     overrides = dict(record.overrides)
+    if REVIEW_CHECKLIST.key in changes:
+        overrides.pop("subjects", None)
+        overrides.pop("businesses", None)
     for key, value in changes.items():
         if value is None:
             overrides.pop(key, None)

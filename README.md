@@ -11,12 +11,12 @@
 | 路由 | 功能 |
 | --- | --- |
 | `/auth/login`、`/auth/register` | 登录、注册。服务端关闭注册后，登录页隐藏入口，直接访问注册页也会被拦截 |
-| `/dashboard` | 工作台，显示任务统计及最近任务 |
+| `/dashboard` | 工作台，显示全部、识别阶段、待人工核对、已完成四项统计及最近任务 |
 | `/tasks` | 我的任务，支持企业名称、任务状态组合筛选 |
-| `/tasks/new` | 选择材料主体和业务类型，上传单张 PNG 并开始营业执照识别 |
+| `/tasks/new` | 先选业务类型，再选该业务下配置了营业执照的主体，上传单张 PNG 开始识别 |
 | `/review-workbench` | 核对工作台入口，选择当前账号的营业执照任务 |
 | `/tasks/:taskId/workbench` | 核对详情，可查看样例 PDF 或图片与模拟识别文字。侧栏高亮「核对工作台」 |
-| `/tasks/:taskId/license` | 真实营业执照核对及完成结果 |
+| `/tasks/:taskId/license` | 真实营业执照核对及完成结果。顶部进度卡可打开字段总览或切换专注模式 |
 | `/system/configuration` | 配置管理员管理系统共用的业务规则 |
 
 业务页均需登录。工作台、我的任务和核对工作台仅读取 PostgreSQL 中的当前账号营业执照任务。列表筛选和历史演示详情的样例数据按账号保存在 sessionStorage。上传、补录和字段核对操作见 [单页营业执照核对](docs/license-review.md)。
@@ -81,6 +81,12 @@ cp ../.env.example .env
 
 Compose 默认发布 API 到 8000。如果营业执照接口返回 404，检查当前 API 的 `/openapi.json` 是否包含 `/api/v1/license-tasks`，并从当前分支重建 Compose 镜像。若本机 Python API 实际运行于 8011，在被 Git 忽略的 `frontend/.env.development.local` 中设置 `VITE_API_PROXY_URL=http://127.0.0.1:8011` 后重启 Vite。代理可用时，未登录访问 Vite 的营业执照列表应返回 401。
 
+### API 与 worker 的运行方式
+
+- 使用 Compose 时，先停止旧 worker，从当前 checkout 构建镜像后再启动 API、迁移和 worker。部署顺序见上文。旧 worker 会抢占新任务，同一个数据库只运行同版本的 worker。
+- 使用本机 Python 时，先执行 `docker compose stop worker`，再按本机启动顺序应用迁移并运行本机 API 与 worker。保留 Compose 的 PostgreSQL 即可。worker 启动前会检查队列表和营业执照队列字段，检查失败时先迁移及初始化队列表。
+- 重新切回 Compose 前，先停止本机 worker，并核对开发代理目标与实际 API 端口。新版本需要 Alembic `20261202_0004`，以及同版本的 API 和 worker。
+
 Vue Devtools 浮层在开发服务默认关闭。需要时可在同一文件设置 `VITE_ENABLE_DEVTOOLS=true` 后重启 Vite。生产构建不会加载该插件。
 
 ## 系统配置
@@ -92,16 +98,21 @@ Vue Devtools 浮层在开发服务默认关闭。需要时可在同一文件设�
 .venv/bin/python -m app.scripts.config_admin revoke --user-id 42
 ```
 
-Compose 环境中使用 `docker compose exec backend python -m app.scripts.config_admin grant --user-id 42`。授权后重新打开应用即可访问侧栏的「系统配置」。
+Compose 环境中使用 `docker compose exec backend python -m app.scripts.config_admin grant --user-id 42`。授权后刷新网页即可访问侧栏的「系统配置」。
+
+如果已登录仍看不到入口，先查看当前站点 `GET /api/v1/user/info` 返回的 `id` 与 `canManageSystemConfiguration`。权限为 `false` 时，确认授权命令连接到当前 API 使用的数据库。配置接口返回 404 时，检查前端代理是否指向已包含系统配置路由的 API。
 
 | 分类 | 项目与生效时间 |
 | --- | --- |
 | 账号与访问 | 自助注册开关对下一次请求生效 |
-| 任务与材料 | 材料主体、业务类型支持添加、修改和移除。选项及 PNG 大小上限对后续新建生效，历史任务保留原名称 |
+| 检查清单 | 业务类型 → 材料主体 → 材料类型 → 检查项。各层可增删及改名，检查项可排序及填写简介。配置了营业执照的组合才进入新建任务页 |
+| 上传限制 | PNG 上传上限对后续新建生效 |
 | OCR 识别 | 等待时长在每次识别开始时确定，处理中的任务沿用当前尝试的时长。自动方向校正适用于向服务商新提交的作业 |
-| 人工核对 | 拒绝识别值是否必须填写原因随新建任务保存。填写更正值时始终需要原因 |
+| 人工核对 | 保存后立即用于所有待核对项。关掉开关可直接拒绝或标记缺失，填写更正值或补录时始终需要原因 |
 
-页面可跨分类编辑后统一保存，支持放弃草稿及按项恢复默认。恢复注册开关和等待时长时采用部署默认值。数据库连接串、JWT 密钥、Cookie、CORS、OCR 地址和令牌、worker 并发等仍由部署环境管理。工作区偏好通过页面右上角打开，按浏览器原有偏好存储方式生效。
+检查清单默认包含一般授信-简单和一般授信-复杂。已有的平铺配置会转换为清单，历史任务保留创建时的业务和主体名称。清单和简介复用 PostgreSQL 配置存储。检查项行尾的简介图标可打开弹窗查看、新增、修改和删除简介，单条简介最多 8000 字符。弹窗先应用到草稿，再由配置页统一保存。当前任务可上传单页营业执照，公司章程、财务报表及其他材料条目可在清单中维护；清单简介可供后续识别使用。
+
+页面可跨分类编辑后统一保存，支持逐次撤销草稿删除、放弃全部草稿及按项恢复默认。删除子树会在确认前显示下级节点数与对新建营业执照组合的影响。简介和检查项顺序保存在清单中，当前 OCR 和核对仍使用固定字段。恢复注册开关和等待时长时采用部署默认值。数据库连接串、JWT 密钥、Cookie、CORS、OCR 地址和令牌、worker 并发等仍由部署环境管理。工作区偏好通过页面右上角打开，按浏览器原有偏好存储方式生效。
 
 ## 工程文档
 

@@ -1,9 +1,9 @@
 <!-- 登录页面 -->
 <template>
-  <div class="flex w-full h-screen">
-    <LoginLeftView />
+  <div class="login-page flex w-full">
+    <LoginLeftView class="login-illustration" />
 
-    <div class="relative flex-1">
+    <div class="login-content relative flex-1">
       <AuthTopBar />
 
       <div class="auth-right-wrap">
@@ -190,6 +190,34 @@
 </style>
 
 <style lang="scss" scoped>
+  .login-page {
+    min-height: 100dvh;
+  }
+
+  .login-page > .login-illustration {
+    height: auto;
+  }
+
+  .login-content {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    padding: 76px 0 24px;
+  }
+
+  .login-content .auth-right-wrap {
+    position: relative;
+    inset: auto;
+    height: auto;
+    margin: 0;
+  }
+
+  .login-content .form {
+    height: auto;
+    padding: 0;
+  }
+
   .auth-form {
     margin-top: 25px;
   }

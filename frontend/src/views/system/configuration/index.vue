@@ -1,19 +1,9 @@
 <template>
-  <main class="configuration-page">
-    <header class="configuration-header">
-      <div class="configuration-heading">
-        <span class="configuration-heading__icon" aria-hidden="true">
-          <ArtSvgIcon icon="ri:settings-4-line" />
-        </span>
-        <div>
-          <h1>系统配置</h1>
-          <p>管理所有账号共用的业务规则。</p>
-        </div>
-      </div>
-      <ElButton class="preferences-button" @click="mittBus.emit('openSetting')">
-        <ArtSvgIcon icon="ri:palette-line" aria-hidden="true" /> 工作区偏好
-      </ElButton>
-    </header>
+  <main
+    class="configuration-page"
+    :style="{ '--configuration-header-offset': headerOffset + 'px' }"
+  >
+    <ReviewPageHeader title="系统配置" icon="ri:settings-4-line" />
 
     <div v-if="loadError" class="configuration-state" role="alert">
       <p>{{ loadError }}</p>
@@ -44,114 +34,162 @@
       </nav>
 
       <form v-if="activeSection" class="configuration-card" novalidate @submit.prevent="save">
-        <header class="configuration-card__heading">
-          <h2>{{ activeSection.label }}</h2>
-          <p>{{ activeSection.description }}</p>
-        </header>
-
-        <fieldset :disabled="saving || loading" class="configuration-fields">
-          <section
-            v-for="field in activeSection.fields"
-            :key="field.key"
-            class="configuration-field"
+        <div
+          ref="panel"
+          class="configuration-panel"
+          :class="{ 'is-switching': panelHeight > 0, 'is-resizing': panelResizing }"
+          :style="panelHeight ? { height: panelHeight + 'px' } : undefined"
+        >
+          <Transition
+            name="configuration-fade"
+            mode="out-in"
+            @before-leave="holdPanelHeight"
+            @enter="resizePanel"
+            @after-enter="releasePanelHeight"
           >
-            <div class="configuration-field__heading">
-              <div>
-                <h3 :id="'setting-label-' + field.key">{{ field.label }}</h3>
-                <p :id="'setting-help-' + field.key">{{ field.description }}</p>
-              </div>
-              <ElButton
-                v-if="(field.overridden || field.key in changes) && changes[field.key] !== null"
-                link
-                type="primary"
-                native-type="button"
-                :disabled="saving || loading"
-                :aria-label="'恢复默认：' + field.label"
-                @click="reset(field)"
-              >
-                恢复默认
-              </ElButton>
-              <span v-else-if="changes[field.key] === null" class="configuration-source"
-                >待恢复默认</span
-              >
-            </div>
+            <div :key="activeSection.key">
+              <header class="configuration-card__heading">
+                <h2>{{ activeSection.label }}</h2>
+                <p>{{ activeSection.description }}</p>
+              </header>
 
-            <div v-if="field.kind === 'toggle'" class="configuration-toggle">
-              <ElSwitch
-                :model-value="values[field.key] === true"
-                :aria-label="field.label"
-                :disabled="saving || loading"
-                @update:model-value="update(field, $event === true)"
-              />
-              <span>{{ values[field.key] ? '已开启' : '已关闭' }}</span>
-            </div>
-
-            <div v-else-if="field.kind === 'number'" class="configuration-number">
-              <input
-                type="number"
-                :value="values[field.key]"
-                :min="field.minimum"
-                :max="field.maximum"
-                step="1"
-                :aria-labelledby="'setting-label-' + field.key"
-                :aria-describedby="'setting-help-' + field.key"
-                required
-                @input="updateNumber(field, $event)"
-              />
-              <span>{{ field.unit }} · {{ field.minimum }}–{{ field.maximum }}</span>
-            </div>
-
-            <div v-else class="configuration-options">
-              <div
-                v-for="(option, index) in optionValues(field)"
-                :key="index"
-                class="configuration-option"
-              >
-                <input
-                  type="text"
-                  :value="option"
-                  :maxlength="field.maximum"
-                  :aria-label="field.label + '选项 ' + (index + 1)"
-                  required
-                  @input="editOption(field, index, $event)"
-                />
-                <ElButton
-                  text
-                  native-type="button"
-                  :disabled="optionValues(field).length <= 1 || saving || loading"
-                  :aria-label="'移除' + field.label + '选项 ' + (index + 1)"
-                  @click="removeOption(field, index)"
-                  >移除</ElButton
+              <fieldset :disabled="saving || loading" class="configuration-fields">
+                <section
+                  v-for="field in activeSection.fields"
+                  :key="field.key"
+                  class="configuration-field"
                 >
-              </div>
-              <ElButton
-                text
-                type="primary"
-                native-type="button"
-                :disabled="optionValues(field).length >= field.maxOptions || saving || loading"
-                :aria-label="'添加' + field.label + '选项'"
-                @click="addOption(field)"
-              >
-                <ArtSvgIcon icon="ri:add-line" aria-hidden="true" /> 添加选项
-              </ElButton>
+                  <div class="configuration-field__heading">
+                    <div>
+                      <h3
+                        v-if="field.kind !== 'checklist' || field.label !== activeSection.label"
+                        :id="'setting-label-' + field.key"
+                        >{{ field.label }}</h3
+                      >
+                      <p :id="'setting-help-' + field.key">{{ field.description }}</p>
+                    </div>
+                    <ElButton
+                      v-if="
+                        (field.overridden || field.key in changes) && changes[field.key] !== null
+                      "
+                      link
+                      type="primary"
+                      native-type="button"
+                      :disabled="saving || loading"
+                      :aria-label="'恢复默认：' + field.label"
+                      @click="reset(field)"
+                    >
+                      恢复默认
+                    </ElButton>
+                    <span v-else-if="changes[field.key] === null" class="configuration-source"
+                      >待恢复默认</span
+                    >
+                  </div>
+
+                  <div v-if="field.kind === 'toggle'" class="configuration-toggle">
+                    <ElSwitch
+                      :model-value="values[field.key] === true"
+                      :aria-label="field.label"
+                      :disabled="saving || loading"
+                      @update:model-value="update(field, $event === true)"
+                    />
+                    <span>{{ values[field.key] ? '已开启' : '已关闭' }}</span>
+                  </div>
+
+                  <div v-else-if="field.kind === 'number'" class="configuration-number">
+                    <input
+                      type="number"
+                      :value="values[field.key]"
+                      :min="field.minimum"
+                      :max="field.maximum"
+                      step="1"
+                      :aria-labelledby="'setting-label-' + field.key"
+                      :aria-describedby="'setting-help-' + field.key"
+                      required
+                      @input="updateNumber(field, $event)"
+                    />
+                    <span>{{ field.unit }} · {{ field.minimum }}–{{ field.maximum }}</span>
+                  </div>
+
+                  <div v-else class="configuration-checklist">
+                    <div class="configuration-tree-actions">
+                      <ChecklistAction
+                        v-if="countNodes(checklistValue(field).businesses) <= 300"
+                        icon="ri:arrow-down-s-line"
+                        label="全部展开"
+                        hint="全部展开"
+                        @click="setExpansion(true)"
+                      />
+                      <ChecklistAction
+                        icon="ri:arrow-up-s-line"
+                        label="全部收起"
+                        hint="全部收起"
+                        @click="setExpansion(false)"
+                      />
+                      <button v-if="deletions.length" type="button" @click="undoRemoval(field)">
+                        撤销移除「{{ deletions.at(-1)?.node.name || '未命名节点' }}」
+                      </button>
+                      <button
+                        type="button"
+                        class="configuration-checklist-guide"
+                        :aria-expanded="guideOpen"
+                        @click="guideOpen = !guideOpen"
+                        >填写说明</button
+                      >
+                    </div>
+                    <ChecklistDisclosure :open="guideOpen">
+                      <div class="configuration-checklist-guide__content">
+                        同名节点在各分支独立。简介可供后续识别模型使用，当前营业执照 OCR
+                        不读取简介。
+                      </div>
+                    </ChecklistDisclosure>
+                    <ChecklistLevel
+                      :key="treeVersion"
+                      :nodes="checklistValue(field).businesses"
+                      :depth="0"
+                      :ancestors="[]"
+                      :path="[]"
+                      :parent-keys="[]"
+                      :invalid-path="invalidPath"
+                      :expand-all="expandAll"
+                      :max-siblings="field.maxSiblings"
+                      :disabled="saving || loading"
+                      @update:nodes="update(field, { businesses: $event })"
+                      @remove="removeBranch(field, $event)"
+                      @describe="openDescription(field, $event)"
+                    />
+                  </div>
+                </section>
+              </fieldset>
             </div>
-          </section>
-        </fieldset>
+          </Transition>
+        </div>
 
         <footer class="configuration-footer">
-          <div v-if="saveError" class="configuration-error" role="alert">
+          <div
+            v-if="saveError"
+            id="configuration-save-error"
+            class="configuration-error"
+            role="alert"
+          >
             {{ saveError }}
             <ElButton v-if="conflict" text native-type="button" :loading="loading" @click="load">
               放弃草稿并重新加载
             </ElButton>
           </div>
           <div class="configuration-status" role="status">
-            <strong v-if="dirtyCount">{{ dirtyCount }} 项未保存</strong>
+            <strong v-if="dirtyCount">{{ dirtyCount }} 项配置待保存</strong>
             <strong v-else-if="saved">配置已保存</strong>
+            <span
+              >当前生效：{{
+                overriddenCount ? `${overriddenCount} 项自定义配置` : '默认配置'
+              }}</span
+            >
             <span v-if="configuration.updatedAt">
-              {{ formatTimestamp(configuration.updatedAt) }} · {{ configuration.updatedBy }}
+              上次保存：{{ formatTimestamp(configuration.updatedAt) }} ·
+              {{ configuration.updatedBy }}
             </span>
-            <span v-else>当前使用默认配置</span>
+            <span v-if="impactNotice">{{ impactNotice }}</span>
           </div>
           <div class="configuration-actions">
             <ElButton
@@ -159,7 +197,7 @@
               native-type="button"
               @click="discard"
             >
-              放弃修改
+              放弃全部草稿
             </ElButton>
             <ElButton
               type="primary"
@@ -173,21 +211,44 @@
         </footer>
       </form>
     </div>
+    <ChecklistDescriptionDialog
+      v-model:open="descriptionOpen"
+      :path="descriptionPath"
+      :name="descriptionTarget?.target.node.name || '未命名检查项'"
+      :description="descriptionValue"
+      @apply="applyDescription"
+    />
   </main>
 </template>
 
 <script setup lang="ts">
+  import ReviewPageHeader from '@/components/business/review-page-header/index.vue'
   import { onBeforeRouteLeave } from 'vue-router'
+  import { ElMessageBox } from 'element-plus'
   import {
     getSystemConfiguration,
     saveSystemConfiguration,
     type ConfigurationSection,
+    type ChecklistNode,
+    type ReviewChecklist,
     type SettingField,
     type SettingValue,
     type SystemConfiguration
   } from '@/api/system-configuration'
+  import ChecklistLevel from './ChecklistLevel.vue'
+  import ChecklistAction from './ChecklistAction.vue'
+  import ChecklistDescriptionDialog from './ChecklistDescriptionDialog.vue'
+  import ChecklistDisclosure from './ChecklistDisclosure.vue'
   import { HttpError } from '@/utils/http/error'
-  import { mittBus } from '@/utils/sys'
+  import {
+    checklistExpansionKey,
+    countNodes,
+    childrenOf,
+    licenseChoices,
+    nodeKey,
+    replaceNode,
+    updateSiblings
+  } from './checklist-editor'
 
   defineOptions({ name: 'SystemConfiguration' })
 
@@ -195,12 +256,84 @@
   const values = reactive<Record<string, SettingValue | undefined>>({})
   const changes = reactive<Record<string, SettingValue | null>>({})
   const activeKey = ref('')
+  const panel = ref<HTMLElement>()
+  const panelHeight = ref(0)
+  const panelResizing = ref(false)
+
+  function holdPanelHeight(element: Element) {
+    panelHeight.value =
+      panel.value?.getBoundingClientRect().height ?? element.getBoundingClientRect().height
+    panelResizing.value = false
+  }
+
+  function resizePanel(element: Element) {
+    panelResizing.value = true
+    panelHeight.value = element.getBoundingClientRect().height
+  }
+
+  function releasePanelHeight() {
+    panelResizing.value = false
+    panelHeight.value = 0
+  }
+  const headerOffset = ref(0)
+  let headerObserver: ResizeObserver | undefined
   const loading = ref(false)
   const saving = ref(false)
   const saved = ref(false)
   const loadError = ref('')
   const saveError = ref('')
   const conflict = ref(false)
+  const invalidPath = ref<number[]>()
+  const treeVersion = ref(0)
+  const expanded = reactive(new Set<number>())
+  const collapsed = reactive(new Set<number>())
+  provide(checklistExpansionKey, { expanded, collapsed })
+  const expandAll = ref(false)
+  const impactNotice = ref('')
+  type ChecklistField = Extract<SettingField, { kind: 'checklist' }>
+  type ChecklistTarget = { parentKeys: number[]; node: ChecklistNode; ancestors: string[] }
+  const guideOpen = ref(false)
+  const descriptionOpen = ref(false)
+  const descriptionTarget = shallowRef<{ field: ChecklistField; target: ChecklistTarget }>()
+  const descriptionPath = computed(() => {
+    const target = descriptionTarget.value?.target
+    return target?.ancestors.join(' / ') ?? ''
+  })
+  const descriptionValue = computed(() => {
+    const node = descriptionTarget.value?.target.node
+    return node && 'description' in node ? node.description : ''
+  })
+
+  function openDescription(field: ChecklistField, target: ChecklistTarget) {
+    descriptionTarget.value = { field, target }
+    descriptionOpen.value = true
+  }
+
+  function applyDescription(description: string) {
+    if (!descriptionTarget.value) return
+    const { field, target } = descriptionTarget.value
+    if (description === descriptionValue.value) return
+    const businesses = updateSiblings(
+      checklistValue(field).businesses,
+      target.parentKeys,
+      (siblings) =>
+        siblings.map((node) =>
+          nodeKey(node) === nodeKey(target.node) && 'description' in node
+            ? replaceNode(node, { ...node, description })
+            : node
+        )
+    )
+    update(field, { businesses })
+  }
+
+  type Deletion = ChecklistTarget & { index: number; nextKey?: number }
+  const deletions = shallowRef<Deletion[]>([])
+  const overriddenCount = computed(
+    () =>
+      configuration.value?.sections
+        .flatMap((section) => section.fields)
+        .filter((field) => field.overridden).length ?? 0
+  )
   const controller = new AbortController()
   const dirtyCount = computed(() => Object.keys(changes).length)
   const activeSection = computed(() =>
@@ -215,7 +348,23 @@
     discard()
   }
 
+  function setExpansion(expand: boolean) {
+    invalidPath.value = undefined
+    expandAll.value = expand
+    expanded.clear()
+    collapsed.clear()
+  }
+
+  function resetTree() {
+    deletions.value = []
+    invalidPath.value = undefined
+    setExpansion(false)
+    treeVersion.value++
+  }
+
   function discard() {
+    resetTree()
+    impactNotice.value = ''
     for (const key of Object.keys(changes)) delete changes[key]
     for (const section of configuration.value?.sections ?? []) {
       for (const field of section.fields) values[field.key] = field.value
@@ -243,6 +392,8 @@
 
   function update(field: SettingField, value: SettingValue | undefined) {
     values[field.key] = value
+    if (field.kind === 'checklist') invalidPath.value = undefined
+    impactNotice.value = ''
     saved.value = false
     if (!conflict.value) saveError.value = ''
     if (JSON.stringify(value) === JSON.stringify(field.value)) delete changes[field.key]
@@ -251,6 +402,7 @@
 
   function reset(field: SettingField) {
     update(field, field.defaultValue)
+    if (field.kind === 'checklist') resetTree()
     if (field.overridden) changes[field.key] = null
   }
 
@@ -263,35 +415,139 @@
     update(field, input.value ? input.valueAsNumber : undefined)
   }
 
-  function optionValues(field: Extract<SettingField, { kind: 'options' }>) {
-    return values[field.key] as string[]
+  function checklistValue(field: Extract<SettingField, { kind: 'checklist' }>) {
+    return values[field.key] as ReviewChecklist
   }
 
-  function editOption(
-    field: Extract<SettingField, { kind: 'options' }>,
-    index: number,
-    event: Event
-  ) {
-    const options = [...optionValues(field)]
-    options[index] = (event.target as HTMLInputElement).value
-    update(field, options)
+  function removalDraft(list: ReviewChecklist, target: ChecklistTarget) {
+    let deleted: Deletion | undefined
+    const businesses = updateSiblings(list.businesses, target.parentKeys, (siblings) => {
+      const index = siblings.findIndex((node) => nodeKey(node) === nodeKey(target.node))
+      if (index < 0) return siblings
+      deleted = {
+        ...target,
+        node: siblings[index],
+        index,
+        nextKey: siblings[index + 1] ? nodeKey(siblings[index + 1]) : undefined
+      }
+      return siblings.filter((_, position) => position !== index)
+    })
+    return { list: { businesses }, deleted }
   }
 
-  function removeOption(field: Extract<SettingField, { kind: 'options' }>, index: number) {
-    update(
-      field,
-      optionValues(field).filter((_, position) => position !== index)
+  async function removeBranch(field: ChecklistField, target: ChecklistTarget) {
+    const before = checklistValue(field)
+    const draft = removalDraft(before, target)
+    if (!draft.deleted) return
+    const descendants = countNodes(childrenOf(draft.deleted.node))
+    const remaining = licenseChoices(draft.list)
+    const lost = [...licenseChoices(before)].filter(([key]) => !remaining.has(key))
+    if (descendants || lost.length) {
+      const path = [...target.ancestors, draft.deleted.node.name.trim() || '未命名节点'].join(' / ')
+      const examples = lost
+        .slice(0, 3)
+        .map(([, name]) => name)
+        .join('、')
+      const message = [
+        `将从草稿移除「${path}」。`,
+        descendants ? `同时移除 ${descendants} 个下级节点。` : '',
+        lost.length
+          ? `保存后新建营业执照任务将少 ${lost.length} 个组合：${examples}${lost.length > 3 ? '等' : ''}。`
+          : ''
+      ].join('')
+      try {
+        await ElMessageBox.confirm(message, '确认移除', {
+          type: 'warning',
+          confirmButtonText: '移除',
+          cancelButtonText: '取消',
+          closeOnClickModal: false
+        })
+      } catch {
+        return
+      }
+      if (before !== checklistValue(field)) return
+    }
+    update(field, draft.list)
+    deletions.value = [...deletions.value, draft.deleted]
+  }
+
+  function undoRemoval(field: ChecklistField) {
+    const deletion = deletions.value.at(-1)
+    if (!deletion) return
+    let restored = false
+    const businesses = updateSiblings(
+      checklistValue(field).businesses,
+      deletion.parentKeys,
+      (siblings) => {
+        const name = deletion.node.name.trim().toLowerCase()
+        if (
+          siblings.length >= field.maxSiblings ||
+          (name && siblings.some((node) => node.name.trim().toLowerCase() === name))
+        )
+          return siblings
+        const anchor = siblings.findIndex((node) => nodeKey(node) === deletion.nextKey)
+        const index = anchor < 0 ? Math.min(deletion.index, siblings.length) : anchor
+        restored = true
+        return [...siblings.slice(0, index), deletion.node, ...siblings.slice(index)]
+      }
+    )
+    if (!restored) {
+      saveError.value = '当前分支有同名节点、已达数量上限或已被移除，无法撤销这次移除。'
+      return
+    }
+    update(field, { businesses })
+    deletions.value = deletions.value.slice(0, -1)
+  }
+
+  function validateChecklist(list: ReviewChecklist, maxNodes: number) {
+    function findProblem(
+      nodes: ChecklistNode[],
+      path: string,
+      positions: number[]
+    ): { message: string; path?: number[] } | undefined {
+      const names = new Set<string>()
+      for (const [index, node] of nodes.entries()) {
+        const name = node.name.trim()
+        const target = [...positions, index]
+        const normalized = name.toLowerCase()
+        if (!name) return { message: `请填写「${path}」下所有节点的名称。`, path: target }
+        if (names.has(normalized))
+          return { message: `「${path}」下的「${name}」名称重复。`, path: target }
+        names.add(normalized)
+        const problem = findProblem(childrenOf(node), `${path} / ${name}`, target)
+        if (problem) return problem
+      }
+    }
+    return (
+      findProblem(list.businesses, '检查清单', []) ||
+      (countNodes(list.businesses) > maxNodes
+        ? { message: `检查清单最多可保存 ${maxNodes} 个节点。` }
+        : undefined)
     )
   }
 
-  function addOption(field: Extract<SettingField, { kind: 'options' }>) {
-    update(field, [...optionValues(field), ''])
-    nextTick(() => {
-      const count = optionValues(field).length
-      document
-        .querySelector<HTMLInputElement>(`[aria-label="${field.label}选项 ${count}"]`)
-        ?.focus()
-    })
+  function configuredChoices(data: SystemConfiguration) {
+    const field = data.sections
+      .flatMap((section) => section.fields)
+      .find((item) => item.kind === 'checklist')
+    return licenseChoices(field?.value)
+  }
+
+  function describeImpact(previous: SystemConfiguration, current: SystemConfiguration) {
+    const before = configuredChoices(previous)
+    const after = configuredChoices(current)
+    const increased = [...after.keys()].filter((key) => !before.has(key))
+    const reduced = [...before.keys()].filter((key) => !after.has(key))
+    const format = (keys: string[], choices: Map<string, string>) =>
+      keys
+        .slice(0, 3)
+        .map((key) => choices.get(key))
+        .join('、') + (keys.length > 3 ? `等 ${keys.length} 个` : '')
+    const changes = [
+      increased.length ? '新增 ' + format(increased, after) : '',
+      reduced.length ? '移除 ' + format(reduced, before) : ''
+    ].filter(Boolean)
+    return changes.length ? '新建营业执照任务可选组合：' + changes.join('；') : ''
   }
 
   function validateChanges() {
@@ -299,21 +555,23 @@
       for (const field of section.fields) {
         const value = changes[field.key]
         if (value === null || value === undefined) continue
-        const invalid =
-          (field.kind === 'number' &&
-            (typeof value !== 'number' ||
-              !Number.isInteger(value) ||
-              value < field.minimum ||
-              value > field.maximum)) ||
-          (Array.isArray(value) &&
-            (value.some((option) => !option.trim()) ||
-              new Set(value.map((option) => option.trim().toLowerCase())).size !== value.length))
-        if (invalid) {
+        let problem: string | undefined
+        if (
+          field.kind === 'number' &&
+          (typeof value !== 'number' ||
+            !Number.isInteger(value) ||
+            value < field.minimum ||
+            value > field.maximum)
+        ) {
+          problem = `「${field.label}」须填写 ${field.minimum} 到 ${field.maximum} 之间的整数。`
+        } else if (field.kind === 'checklist') {
+          const invalid = validateChecklist(checklistValue(field), field.maxNodes)
+          problem = invalid?.message
+          invalidPath.value = invalid?.path
+        }
+        if (problem) {
           activeKey.value = section.key
-          saveError.value =
-            field.kind === 'number'
-              ? `「${field.label}」须填写 ${field.minimum} 到 ${field.maximum} 之间的整数。`
-              : `「${field.label}」的选项须填写且不能重复。`
+          saveError.value = problem
           return false
         }
       }
@@ -333,8 +591,10 @@
     saving.value = true
     saveError.value = ''
     try {
-      const data = await saveSystemConfiguration(configuration.value.revision, { ...changes })
+      const previous = configuration.value
+      const data = await saveSystemConfiguration(previous.revision, { ...changes })
       apply(data)
+      impactNotice.value = describeImpact(previous, data)
       saved.value = true
     } catch (error) {
       conflict.value = error instanceof HttpError && error.code === 409
@@ -359,10 +619,20 @@
     return dirtyCount.value === 0 || window.confirm('系统配置有未保存的修改，确定离开？')
   })
   onMounted(() => {
+    const header = document.getElementById('app-header')
+    if (header) {
+      const measureHeader = () => {
+        headerOffset.value = header.offsetHeight
+      }
+      measureHeader()
+      headerObserver = new ResizeObserver(measureHeader)
+      headerObserver.observe(header)
+    }
     window.addEventListener('beforeunload', confirmUnload)
     void load()
   })
   onUnmounted(() => {
+    headerObserver?.disconnect()
     controller.abort()
     window.removeEventListener('beforeunload', confirmUnload)
   })
@@ -376,10 +646,7 @@
     color: var(--review-ink, var(--el-text-color-primary));
   }
 
-  .configuration-header,
-  .configuration-heading,
   .configuration-field__heading,
-  .configuration-option,
   .configuration-number,
   .configuration-toggle,
   .configuration-footer,
@@ -389,47 +656,75 @@
     align-items: center;
   }
 
-  .configuration-header {
-    justify-content: space-between;
-    padding: 28px 30px;
-    margin-bottom: 22px;
-    color: #f1f8fc;
-    background: linear-gradient(108deg, #10283e, #194654);
-    border-radius: 14px;
+  .configuration-tree-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 8px;
 
-    h1 {
-      margin: 0 0 6px;
-      font-size: clamp(24px, 3vw, 32px);
-      font-weight: 700;
+    > button:not(.checklist-action) {
+      padding: 2px 0;
+      font-size: 13px;
+      color: var(--el-text-color-regular);
+      cursor: pointer;
+      background: none;
+      border: 0;
+
+      &:hover:not(:disabled),
+      &:focus-visible {
+        color: var(--el-color-primary);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+    }
+  }
+
+  .configuration-checklist-guide {
+    margin-inline-start: auto;
+  }
+
+  .configuration-checklist-guide__content {
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+    background: var(--el-fill-color-light);
+    border-radius: 6px;
+  }
+
+  .configuration-panel {
+    min-width: 0;
+
+    &.is-switching {
+      overflow: clip;
     }
 
-    p {
-      margin: 0;
-      font-size: 14px;
-      color: #c9dae5;
+    &.is-resizing {
+      transition: height 200ms cubic-bezier(0.2, 0.65, 0.35, 1);
     }
   }
 
-  .configuration-heading {
-    gap: 16px;
+  .configuration-fade-enter-active,
+  .configuration-fade-leave-active {
+    transition: opacity 200ms ease;
   }
 
-  .configuration-heading__icon {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 46px;
-    height: 46px;
-    font-size: 25px;
-    color: #b8f0e4;
-    background: rgb(185 240 229 / 13%);
-    border-radius: 12px;
+  .configuration-fade-leave-active {
+    pointer-events: none;
   }
 
-  .preferences-button .art-svg-icon,
-  .configuration-options .art-svg-icon {
-    margin-right: 5px;
-    font-size: 16px;
+  .configuration-fade-enter-from,
+  .configuration-fade-leave-to {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .configuration-panel.is-resizing,
+    .configuration-fade-enter-active,
+    .configuration-fade-leave-active {
+      transition: none;
+    }
   }
 
   .configuration-layout {
@@ -448,6 +743,9 @@
   }
 
   .configuration-nav {
+    position: sticky;
+    top: calc(var(--configuration-header-offset) + 10px);
+    z-index: 3;
     display: grid;
     gap: 3px;
     padding: 7px;
@@ -552,8 +850,8 @@
     flex-shrink: 0;
   }
 
-  .configuration-number input,
-  .configuration-option input {
+  .configuration-number input {
+    width: 100px;
     min-width: 0;
     min-height: 38px;
     padding: 7px 10px;
@@ -566,26 +864,6 @@
     &:focus-visible {
       outline: 2px solid var(--el-color-primary);
       outline-offset: 1px;
-    }
-  }
-
-  .configuration-number input {
-    width: 100px;
-  }
-
-  .configuration-options {
-    display: grid;
-    gap: 7px;
-    justify-items: start;
-    max-width: 410px;
-  }
-
-  .configuration-option {
-    width: 100%;
-
-    input {
-      flex: 1;
-      scroll-margin-bottom: 125px;
     }
   }
 
@@ -623,21 +901,18 @@
     border-radius: 6px;
   }
 
-  @media (width <= 680px) {
+  @media (width <= 1100px) {
     .configuration-layout {
       grid-template-columns: minmax(0, 1fr);
       gap: 12px;
     }
 
     .configuration-nav {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
     }
+  }
 
-    .configuration-header {
-      flex-wrap: wrap;
-      padding: 18px;
-    }
-
+  @media (width <= 680px) {
     .configuration-card__heading,
     .configuration-field,
     .configuration-footer {

@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import httpx
+import pytest
 from pydantic import SecretStr
 from sqlalchemy import select, text
 
@@ -23,6 +24,44 @@ async def authenticate(client, prefix):
     assert (await client.post("/api/v1/auth/register", json={**details, "displayName": prefix})).status_code == 201
     response = await client.post("/api/v1/auth/login", json=details)
     return {"Authorization": f"Bearer {response.json()['data']['accessToken']}"}
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_retry_recovers_failed_or_unclaimed_queue_attempt(client, legacy):
+    owner = await authenticate(client, "queue-owner")
+    other = await authenticate(client, "queue-other")
+    task_id = uuid4()
+    url = f"{PATH}/{task_id}"
+    response = await client.put(
+        url, params=QUERY, headers={**owner, "Content-Type": "image/png"}, content=PNG.read_bytes()
+    )
+    assert response.status_code == 200
+    assert (await client.post(f"{url}/retry", headers=owner)).status_code == 409
+
+    async with AsyncSessionLocal.begin() as session:
+        job_id = await session.scalar(select(LicenseTask.queue_job_id).where(LicenseTask.id == task_id))
+        assert job_id is not None
+        if legacy:
+            await session.execute(text("UPDATE license_tasks SET queue_job_id = NULL WHERE id = :id"), {"id": task_id})
+        await session.execute(text("UPDATE procrastinate_jobs SET status = 'failed' WHERE id = :id"), {"id": job_id})
+
+    assert (await client.post(f"{url}/retry", headers=other)).status_code == 404
+    failed = (await client.get(url, headers=owner)).json()["data"]
+    assert failed["status"] == "failed" and failed["error"]
+    listed = (await client.get(PATH, headers=owner)).json()["data"]
+    assert listed[0]["status"] == "failed"
+    retried = (await client.post(f"{url}/retry", headers=owner)).json()["data"]
+    assert retried["status"] == "queued" and retried["error"] is None
+    assert (await client.post(f"{url}/retry", headers=owner)).status_code == 409
+
+    async with AsyncSessionLocal.begin() as session:
+        task = await session.get(LicenseTask, task_id)
+        assert task.attempt == 2 and task.queue_job_id != job_id
+        await session.execute(text(
+            "UPDATE license_tasks SET queued_at = NOW() - interval '301 seconds' WHERE id = :id"
+        ), {"id": task_id})
+    assert (await client.get(PATH, headers=owner)).json()["data"][0]["status"] == "failed"
+    assert (await client.post(f"{url}/retry", headers=owner)).json()["data"]["status"] == "queued"
 
 
 def result_jsonl():
@@ -126,6 +165,13 @@ async def test_license_review_round_trip(client, monkeypatch):
     for field in license_ocr.FIELDS:
         action = {"action": "accept"}
         if field == "representative":
+            correction = {"action": "reject", "value": "李某", "reason": "识别值与原件不一致"}
+            premature = await client.put(f"{url}/fields/{field}", headers=owner, json={"revision": revision, **correction})
+            assert premature.status_code == 422
+            assert "请先拒绝" in premature.json()["msg"]
+            rejected = await client.put(f"{url}/fields/{field}", headers=owner, json={"revision": revision, "action": "reject"})
+            assert rejected.status_code == 200, rejected.text
+            revision += 1
             action = {"action": "reject", "value": "李某", "reason": "识别值与原件不一致"}
         if field == "address":
             action = {"action": "reject"}
@@ -154,7 +200,7 @@ async def test_license_review_round_trip(client, monkeypatch):
         assert record.address is None
         assert record.established_on.isoformat() == "2020-01-02"
         history = (await session.scalars(select(LicenseReviewEvent).order_by(LicenseReviewEvent.revision))).all()
-        assert len(history) == 11 and history[-1].field == "complete"
+        assert len(history) == 12 and history[-1].field == "complete"
         assert history[1].decision["previous"]["action"] == "accept"
         assert history[3].decision["previous"]["action"] == "reject"
 
